@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Torabo 中文手勢練習 — torabo-tsuki LP 大千注音 &amp; 繁體漢語拼音</title>
+  <meta name="description" content="專為 torabo-tsuki LP (M 尺寸) ZMK 分體鍵盤設計的大千注音與繁體漢語拼音打字練習網站，提供即時 Layer 1 異手切換手勢提示、注音→拼音橋接、十指指法圖與延遲分析。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c7489'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='34' font-weight='700' text-anchor='middle' fill='%23ffffff'%3E%E3%84%85%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <h1>Torabo 中文手勢練習</h1>
+        <select id="preset-select" class="preset-select" aria-label="選擇鍵盤配置"></select>
+        <div class="segmented" role="group" aria-label="中文輸入方案">
+          <button type="button" class="seg-btn is-active" id="scheme-zhuyin-btn" data-scheme="zhuyin">大千注音</button>
+          <button type="button" class="seg-btn" id="scheme-pinyin-btn" data-scheme="pinyin">繁體拼音</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="segmented" role="group" aria-label="輸入偵測模式">
+          <button type="button" class="seg-btn is-active" id="mode-direct-btn" data-input-mode="direct">直讀鍵位</button>
+          <button type="button" class="seg-btn" id="mode-ime-btn" data-input-mode="ime">OS 輸入法</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="open-cheat-btn">L1 記憶表</button>
+        <button type="button" class="icon-btn" id="open-custom-btn">自訂</button>
+        <button type="button" class="icon-btn" id="open-keymap-btn">Keymap</button>
+        <button type="button" class="icon-btn" id="theme-toggle-btn" aria-label="切換深淺主題">深色</button>
+      </div>
+    </header>
+
+    <!-- Curriculum Strip -->
+    <nav class="curriculum-strip" id="curriculum-strip" aria-label="練習課綱"></nav>
+
+    <!-- IME Conflict Alert (Direct Mode Only) -->
+    <div class="ime-alert" id="ime-alert" role="alert">
+      <div>
+        <strong>偵測到系統中文輸入法啟用中：</strong>
+        「直讀鍵位模式」需要切回英文輸入法，才能精準偵測每個按鍵與反應延遲。
+      </div>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button type="button" class="primary-btn is-hold" id="switch-to-ime-btn">改用 OS 輸入法模式</button>
+        <button type="button" class="icon-btn" id="dismiss-ime-alert-btn">知道了</button>
+      </div>
+    </div>
+
+    <!-- Main Hero Typing Stage -->
+    <main class="typing-stage" id="typing-stage">
+      <div class="stage-header">
+        <div class="stage-meta">
+          <div class="stage-title" id="stage-title">01 · 聲調反射</div>
+          <div class="stage-desc" id="stage-desc">專攻一聲(Space)與二/三/四/輕聲(mo1+H/D/F/J)的異手切換反射。</div>
+        </div>
+        <div class="stage-controls">
+          <div class="segmented is-hidden" id="single-subset-group" role="group" aria-label="單符練習範圍">
+            <button type="button" class="seg-btn is-active" data-single-subset="all">全部 37</button>
+            <button type="button" class="seg-btn" data-single-subset="initial">21 聲母</button>
+            <button type="button" class="seg-btn" data-single-subset="rime">16 介韻母</button>
+          </div>
+          <button type="button" class="icon-btn is-active" id="toggle-ruby-btn" data-scheme-only="zhuyin">注音旁註</button>
+          <div class="segmented is-hidden" id="pinyin-mask-group" role="group" aria-label="拼音提示顯示" data-scheme-only="pinyin">
+            <button type="button" class="seg-btn is-active" id="py-show-btn" data-py-mask="show">顯示拼音</button>
+            <button type="button" class="seg-btn" id="py-hide-btn" data-py-mask="hide">隱藏拼音 ■</button>
+          </div>
+          <button type="button" class="icon-btn is-active is-hidden" id="toggle-bridge-btn" data-scheme-only="pinyin">注音橋接</button>
+          <button type="button" class="icon-btn" id="next-round-btn">換一組 ↻</button>
+        </div>
+      </div>
+
+      <!-- Prompt Character Stream -->
+      <div class="prompt-stream" id="prompt-stream" aria-live="polite"></div>
+
+      <!-- OS IME Composition Input (Only in OS IME Mode) -->
+      <div class="ime-input-bar" id="ime-input-bar">
+        <input
+          type="text"
+          id="ime-input-field"
+          class="ime-input-field"
+          placeholder="請開啟系統注音輸入法，直接在此輸入上方中文（組字與選字都會即時同步提示）..."
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        >
+        <span class="ime-input-hint" id="ime-compose-status">等待輸入</span>
+      </div>
+
+      <!-- Live Gesture Strip -->
+      <div class="gesture-strip" id="gesture-strip">
+        <div class="stroke-pills" id="stroke-pills"></div>
+        <div class="gesture-instruction" id="gesture-instruction"></div>
+      </div>
+
+      <!-- Round Complete Summary -->
+      <div class="summary-panel" id="summary-panel">
+        <div class="summary-top">
+          <div>
+            <div class="summary-title" id="summary-title">本輪完成</div>
+            <div class="stage-desc" id="summary-subtitle"></div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="primary-btn is-hold" id="summary-weak-btn">立即弱點特訓</button>
+            <button type="button" class="primary-btn" id="summary-next-btn">下一回合 (Enter)</button>
+          </div>
+        </div>
+        <div class="summary-weak-row" id="summary-weak-row"></div>
+      </div>
+    </main>
+
+    <!-- Split Keyboard + 10-Finger Deck -->
+    <section class="keyboard-deck" aria-label="虛擬分體鍵盤與手勢提示">
+      <div class="deck-toolbar">
+        <div class="deck-legend-keys">
+          <span class="dot-legend" id="hold-legend-dot" data-scheme-only="zhuyin"><span class="dot-swatch hold"></span>按住切換層 (mo 1)</span>
+          <span class="dot-legend"><span class="dot-swatch tap"></span>點擊目標鍵</span>
+          <span class="dot-legend"><span class="dot-swatch next"></span>下一鍵預告</span>
+        </div>
+
+        <div class="deck-controls">
+          <div class="segmented" id="row-pref-group" role="group" aria-label="Layer 1 數字排偏好" data-scheme-only="zhuyin">
+            <button type="button" class="seg-btn is-active" data-row-pref="home">中排 A–;</button>
+            <button type="button" class="seg-btn" data-row-pref="top">上排 Q–P</button>
+            <button type="button" class="seg-btn" data-row-pref="both">雙排同顯</button>
+          </div>
+
+          <button type="button" class="icon-btn is-hidden" id="toggle-py-space-btn" data-scheme-only="pinyin" title="開啟後每個詞尾需按 Space 模擬確認上字">詞尾 Space</button>
+
+          <div class="segmented" role="group" aria-label="鍵帽刻印顯示">
+            <button type="button" class="seg-btn is-active" data-legend-mode="dual" id="legend-dual-btn">英+注</button>
+            <button type="button" class="seg-btn" data-legend-mode="zhuyin" id="legend-single-btn">純注音</button>
+            <button type="button" class="seg-btn" data-legend-mode="blind">盲打</button>
+          </div>
+
+          <button type="button" class="icon-btn" id="preview-l1-btn" data-scheme-only="zhuyin">預覽 L1</button>
+          <button type="button" class="icon-btn" id="toggle-heatmap-btn">熱區圖</button>
+        </div>
+      </div>
+
+      <div class="kb-container" id="kb-container"></div>
+      <div class="hand-container" id="hand-container"></div>
+    </section>
+
+    <!-- Compact Telemetry Footer -->
+    <footer class="telemetry-bar">
+      <div class="metrics-row">
+        <div class="metric-item">
+          <span class="metric-label">速度 (字/分)</span>
+          <span class="metric-value" id="metric-cpm">--</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">準確率</span>
+          <span class="metric-value is-ok" id="metric-acc">--</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label" id="metric-l0-label">Layer 0 均速</span>
+          <span class="metric-value" id="metric-l0">--</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label" id="metric-l1-label">Layer 1 均速</span>
+          <span class="metric-value is-l1" id="metric-l1">--</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label" id="metric-penalty-label">切層落差 (mo1)</span>
+          <span class="metric-value is-l1" id="metric-penalty">--</span>
+        </div>
+        <button type="button" class="icon-btn" id="reset-stats-btn" title="清除目前方案的歷史延遲與弱項統計">重設統計</button>
+      </div>
+
+      <div class="shortcut-hints">
+        <span><kbd>Tab</kbd> / <kbd>Esc</kbd> 重來</span>
+        <span><kbd>Backspace</kbd> 退格</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal: Layer 1 Column Mnemonic Cheat Sheet (Zhuyin) -->
+  <div class="modal-backdrop" id="cheat-modal" role="dialog" aria-modal="true" aria-labelledby="cheat-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="cheat-modal-title">Layer 1 大千注音・同欄記憶與異手手勢表</h2>
+        <button type="button" class="icon-btn" data-close-modal="cheat-modal">關閉</button>
+      </div>
+      <p class="stage-desc" style="margin:0;">
+        你的 Layer 1 把數字 1–0 放在中排 <code>A–;</code>（與上排 <code>Q–P</code>），剛好與大千注音原本的 4 排縱向家族完全對齊。只要記住「異手按住 <code>mo 1</code>＋中排原位點擊」，手指不必離開基準列。
+      </p>
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th>注音</th>
+            <th>鍵碼</th>
+            <th>異手切層手勢（中排優先）</th>
+            <th>同欄記憶口訣</th>
+          </tr>
+        </thead>
+        <tbody id="cheat-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal: Zhuyin <-> Hanyu Pinyin Conversion Cheat Sheet -->
+  <div class="modal-backdrop" id="pinyin-cheat-modal" role="dialog" aria-modal="true" aria-labelledby="pinyin-cheat-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pinyin-cheat-title">注音 ↔ 繁體漢語拼音・快速轉換對照表</h2>
+        <button type="button" class="icon-btn" data-close-modal="pinyin-cheat-modal">關閉</button>
+      </div>
+      <p class="stage-desc" style="margin:0;">
+        漢語拼音全部 26 個字母都在 <code>Layer 0</code> 主層，不需切換 <code>mo 1</code>。台灣注音使用者只需掌握下方 12 條聲母轉換、縮寫韻母與 <code>ü→v</code> 規則即可流暢盲打。
+      </p>
+      <table class="cheat-table">
+        <thead>
+          <tr>
+            <th>分類</th>
+            <th>注音</th>
+            <th>拼音輸入</th>
+            <th>繁體範例</th>
+          </tr>
+        </thead>
+        <tbody id="pinyin-cheat-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal: Custom Traditional Chinese Text -->
+  <div class="modal-backdrop" id="custom-modal" role="dialog" aria-modal="true" aria-labelledby="custom-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="custom-modal-title">自訂繁體中文練習文本</h2>
+        <button type="button" class="icon-btn" data-close-modal="custom-modal">關閉</button>
+      </div>
+      <p class="stage-desc" style="margin:0;">
+        貼上想練習的繁體中文句子或筆記。系統會自動轉成台灣標準注音與對應漢語拼音（同時適用「大千注音」與「繁體拼音」兩種模式）。
+      </p>
+      <textarea
+        id="custom-text-input"
+        class="modal-textarea"
+        style="font-family: var(--font-sans); font-size: 0.96rem;"
+        placeholder="例如：今天把分體鍵盤的中文手勢練習網站做好了，希望打注音和漢語拼音都可以越來越流暢。"
+      ></textarea>
+      <div class="modal-footer">
+        <span class="modal-status" id="custom-text-status"></span>
+        <button type="button" class="icon-btn" data-close-modal="custom-modal">取消</button>
+        <button type="button" class="primary-btn" id="apply-custom-btn">開始練習</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Universal Layout & Keymap Importer (ZMK / QMK-VIA / GitHub / Share) -->
+  <div class="modal-backdrop" id="keymap-modal" role="dialog" aria-modal="true" aria-labelledby="keymap-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="keymap-modal-title">匯入自訂鍵盤 / Keymap 或分享給朋友</h2>
+        <button type="button" class="icon-btn" data-close-modal="keymap-modal">關閉</button>
+      </div>
+
+      <div class="segmented" role="tablist" aria-label="匯入格式">
+        <button type="button" class="seg-btn is-active" data-import-tab="zmk">ZMK (.keymap)</button>
+        <button type="button" class="seg-btn" data-import-tab="via">QMK / VIA / Vial (.json)</button>
+        <button type="button" class="seg-btn" data-import-tab="share">分享預設連結</button>
+      </div>
+
+      <!-- Tab 1: ZMK Import + GitHub Fetch -->
+      <div class="import-pane" id="import-pane-zmk">
+        <div class="gh-fetch-row">
+          <input
+            type="text"
+            id="gh-repo-input"
+            class="ime-input-field"
+            style="font-size:0.84rem; padding:6px 10px;"
+            placeholder="從公開 GitHub ZMK Repo 一鍵抓取，例：user/zmk-config 或完整網址"
+          >
+          <button type="button" class="icon-btn" id="gh-fetch-btn">抓取 GitHub</button>
+        </div>
+        <label class="field-label" for="keymap-source-input">1. 貼上 ZMK <code>keymap.keymap</code>（支援 Home-Row Mods 與 combos）</label>
+        <textarea id="keymap-source-input" class="modal-textarea" style="min-height:135px;" spellcheck="false"></textarea>
+        <label class="field-label" for="zmk-geom-input">2. 選填：實體外觀定義（貼上 <code>info.json</code> 或 <code>*_layouts.dtsi</code>；留空則套用目前選中預設的外觀）</label>
+        <textarea id="zmk-geom-input" class="modal-textarea" style="min-height:76px;" spellcheck="false" placeholder="選填：若為非內建鍵盤，可貼入該鍵盤的 info.json 或 *_layouts.dtsi"></textarea>
+        <div class="modal-footer">
+          <span class="modal-status" id="keymap-status"></span>
+          <button type="button" class="icon-btn" id="reset-keymap-btn">還原預設</button>
+          <button type="button" class="primary-btn" id="apply-keymap-btn">套用 ZMK</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: QMK / VIA / Vial JSON -->
+      <div class="import-pane is-hidden" id="import-pane-via">
+        <label class="field-label" for="via-json-input">1. 貼上 QMK Configurator <code>keymap.json</code> 或 Vial <code>.vil</code> JSON</label>
+        <textarea id="via-json-input" class="modal-textarea" style="min-height:140px;" spellcheck="false" placeholder='{"keyboard": "hhkb", "layers": [["KC_ESC", "KC_1", ...]]}'></textarea>
+        <label class="field-label" for="via-geom-input">2. 選填：貼上鍵盤 <code>info.json</code> 實體外觀（留空則沿用目前選中預設的外觀）</label>
+        <textarea id="via-geom-input" class="modal-textarea" style="min-height:76px;" spellcheck="false" placeholder="選填：info.json"></textarea>
+        <div class="modal-footer">
+          <span class="modal-status" id="via-status"></span>
+          <button type="button" class="primary-btn" id="apply-via-btn">套用 QMK / VIA</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Share Preset URL -->
+      <div class="import-pane is-hidden" id="import-pane-share">
+        <p class="stage-desc" style="margin:0;">
+          複製下方連結傳給朋友，對方點開會直接套用你選定的鍵盤預設與輸入方案（支援 <code>?layout=</code> 與 <code>&amp;scheme=</code> 參數）。
+        </p>
+        <div class="gh-fetch-row">
+          <input type="text" id="share-url-input" class="ime-input-field" style="font-size:0.84rem; padding:6px 10px;" readonly>
+          <button type="button" class="primary-btn" id="copy-share-btn">複製連結</button>
+        </div>
+        <span class="modal-status" id="share-status"></span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
