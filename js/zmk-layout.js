@@ -139,8 +139,26 @@ export function parseBindingToken(rawToken) {
     const scrlMap = { SCRL_UP: 'Scr↑', SCRL_DOWN: 'Scr↓', SCRL_LEFT: 'Scr←', SCRL_RIGHT: 'Scr→' };
     return { type: 'mouse', code: null, label: scrlMap[parts[1]] || parts[1], raw: cleaned };
   }
-  if (behavior === '&bt' || behavior === '&out') {
-    return { type: 'sys', code: null, label: parts.slice(1).join(' '), raw: cleaned };
+  if (behavior === '&bt' && parts[1]) {
+    if (parts[1] === 'BT_SEL' && parts[2] !== undefined) {
+      return { type: 'sys', code: null, label: `BT${parts[2]}`, raw: cleaned };
+    }
+    const btLabels = { BT_CLR: 'BT×', BT_NXT: 'BT»', BT_PRV: 'BT«' };
+    return {
+      type: 'sys',
+      code: null,
+      label: btLabels[parts[1]] || parts.slice(1).join(' '),
+      raw: cleaned,
+    };
+  }
+  if (behavior === '&out' && parts[1]) {
+    const outLabels = { OUT_USB: 'USB', OUT_BLE: 'BLE', OUT_TOG: 'OUT' };
+    return {
+      type: 'sys',
+      code: null,
+      label: outLabels[parts[1]] || parts[1],
+      raw: cleaned,
+    };
   }
 
   // Generic ZMK custom hold-tap / Home-Row Mods (e.g., &hm LGUI A, &hml LSHFT F, &ht 1 SPACE).
@@ -356,6 +374,7 @@ export function finalizeParsedLayout({
   layerNames,
   rawLayers,
   combos = [],
+  conditionalLayers = [],
 }) {
   const keys = geometry.keys.map((phys, physIdx) => {
     const layers = rawLayers.map((layer) => {
@@ -429,10 +448,105 @@ export function finalizeParsedLayout({
     layerCount: rawLayers.length,
     keys,
     layerTriggers,
+    conditionalLayers,
     combos: resolvedCombos,
     hasDualRowNumbersL1,
     hasNumberRowOnL0,
   };
+}
+
+// Collect physical trigger keys (&mo / &lt) required to activate a given layer index.
+export function getLayerTriggerKeys(parsedLayout, layerIdx) {
+  if (!parsedLayout || layerIdx <= 0) return [];
+  const direct = parsedLayout.layerTriggers?.[layerIdx] || [];
+  if (direct.length > 0) return direct;
+
+  // Fall back to conditional layers (such as Tri-layer: L1 + L2 -> L4).
+  const cond = (parsedLayout.conditionalLayers || []).find(
+    (entry) => entry.thenLayer === layerIdx
+  );
+  if (!cond) return [];
+
+  const seen = new Set();
+  const merged = [];
+  for (const reqLayer of cond.ifLayers) {
+    for (const key of parsedLayout.layerTriggers?.[reqLayer] || []) {
+      if (!seen.has(key.physIdx)) {
+        seen.add(key.physIdx);
+        merged.push(key);
+      }
+    }
+  }
+  return merged;
+}
+
+// Resolve a DOM KeyboardEvent.code to its physical key and required hold triggers across L0..Ln.
+export function findPhysicalKeyForCode(
+  parsedLayout,
+  domCode,
+  layerRowPref = 'home',
+  preferredLayer = 0
+) {
+  if (!parsedLayout || !domCode) return null;
+
+  // Build search order: check preferred active layer first when peeking >0, then L0..Ln.
+  const order = [];
+  if (preferredLayer > 0 && preferredLayer < parsedLayout.layerCount) {
+    order.push(preferredLayer);
+  }
+  for (let i = 0; i < parsedLayout.layerCount; i += 1) {
+    if (!order.includes(i)) order.push(i);
+  }
+
+  for (const layerIdx of order) {
+    const matches = parsedLayout.keys.filter((key) => {
+      const binding = key.layers[layerIdx];
+      return binding && binding.type !== 'trans' && binding.type !== 'none' && binding.code === domCode;
+    });
+    if (matches.length === 0) continue;
+
+    // Sort multi-row duplicates (such as L1 digits on Q-P and A-;) by row preference.
+    matches.sort((a, b) => {
+      if (layerRowPref === 'top') return a.row - b.row;
+      const scoreA = a.row === 2 ? 0 : a.row === 1 ? 1 : 2;
+      const scoreB = b.row === 2 ? 0 : b.row === 1 ? 1 : 2;
+      return scoreA - scoreB;
+    });
+
+    const primary = matches[0];
+    const holdKeys = [];
+
+    // Collect opposite-hand hold trigger(s) when the matched key lives on a higher layer.
+    if (layerIdx > 0) {
+      const directTriggers = parsedLayout.layerTriggers?.[layerIdx] || [];
+      if (directTriggers.length > 0) {
+        const opp = directTriggers.find((t) => t.half !== primary.half);
+        holdKeys.push(opp || directTriggers[0]);
+      } else {
+        const cond = (parsedLayout.conditionalLayers || []).find(
+          (entry) => entry.thenLayer === layerIdx
+        );
+        if (cond) {
+          for (const reqLayer of cond.ifLayers) {
+            const reqTriggers = parsedLayout.layerTriggers?.[reqLayer] || [];
+            if (reqTriggers.length > 0) {
+              const opp = reqTriggers.find((t) => t.half !== primary.half);
+              holdKeys.push(opp || reqTriggers[0]);
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      key: primary,
+      layer: layerIdx,
+      binding: primary.layers[layerIdx],
+      holdKeys,
+    };
+  }
+
+  return null;
 }
 
 // Parse an entire ZMK .keymap file (layers + combos) onto a given normalized physical geometry.
@@ -477,6 +591,18 @@ export function parseZmkKeymap(sourceText, geometry, meta = {}) {
     }
   }
 
+  // Extract optional zmk,conditional-layers nodes (`if-layers = <1 2>; then-layer = <4>;`).
+  const conditionalLayers = [];
+  const condRegex = /([A-Za-z0-9_-]+)\s*\{[^}]*if-layers\s*=\s*<([^>]+)>[^}]*then-layer\s*=\s*<(\d+)>[^}]*\}/g;
+  let clm;
+  while ((clm = condRegex.exec(noComments)) !== null) {
+    const ifLayers = clm[2].trim().split(/\s+/).map(Number).filter((n) => !Number.isNaN(n));
+    const thenLayer = Number(clm[3]);
+    if (ifLayers.length >= 2 && !Number.isNaN(thenLayer)) {
+      conditionalLayers.push({ name: clm[1], ifLayers, thenLayer });
+    }
+  }
+
   // If no explicit geometry was passed or key count mismatches severely, auto-generate a clean grid.
   let targetGeometry = geometry;
   if (!targetGeometry) {
@@ -490,6 +616,7 @@ export function parseZmkKeymap(sourceText, geometry, meta = {}) {
     layerNames,
     rawLayers,
     combos,
+    conditionalLayers,
   });
 }
 

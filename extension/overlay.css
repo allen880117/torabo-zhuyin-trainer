@@ -1,0 +1,374 @@
+/* Isolated Shadow DOM styles for Torabo translucent keyboard cheatsheet HUD. */
+
+:host {
+  all: initial;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+.hud-stage {
+  --hud-opacity: 0.62;
+  --hud-scale: 0.72;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Default Dark Frosted Glass palette (high contrast over both light and dark pages) */
+  --glass-bg: rgba(15, 21, 28, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+  --pill-bg: rgba(15, 21, 28, 0.88);
+  --pill-border: rgba(255, 255, 255, 0.18);
+  --pill-text: #e4ecf2;
+  --pill-muted: #93a4b5;
+
+  --plate-bg: rgba(255, 255, 255, 0.055);
+  --plate-border: rgba(255, 255, 255, 0.14);
+  --key-face: rgba(30, 41, 53, 0.92);
+  --key-lip: rgba(10, 15, 21, 0.95);
+  --key-border: rgba(255, 255, 255, 0.16);
+  --key-mod-face: rgba(44, 57, 72, 0.95);
+  --key-unbound-face: rgba(20, 26, 33, 0.52);
+  --key-layer-face: rgba(14, 78, 92, 0.9);
+  --text-primary: #f4f7fa;
+  --text-secondary: #c5d2de;
+  --text-muted: #8ea0b2;
+  --corner-accent: #5eead4;
+  --hold: #eb6b44;
+  --hold-lip: #b44321;
+  --live: #18b8cf;
+  --live-lip: #0a7a8c;
+
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 160ms ease;
+}
+
+.hud-stage[data-theme="light"] {
+  --glass-bg: rgba(248, 249, 250, 0.84);
+  --glass-border: rgba(26, 35, 45, 0.16);
+  --glass-shadow: 0 10px 30px rgba(20, 28, 36, 0.18);
+  --pill-bg: rgba(250, 251, 252, 0.94);
+  --pill-border: rgba(26, 35, 45, 0.16);
+  --pill-text: #1c242b;
+  --pill-muted: #5b6875;
+
+  --plate-bg: rgba(232, 236, 240, 0.72);
+  --plate-border: rgba(26, 35, 45, 0.14);
+  --key-face: rgba(255, 255, 255, 0.95);
+  --key-lip: rgba(188, 196, 205, 0.95);
+  --key-border: rgba(26, 35, 45, 0.16);
+  --key-mod-face: rgba(235, 240, 244, 0.95);
+  --key-unbound-face: rgba(226, 231, 236, 0.55);
+  --key-layer-face: rgba(214, 241, 246, 0.95);
+  --text-primary: #141b22;
+  --text-secondary: #394652;
+  --text-muted: #667584;
+  --corner-accent: #0c7489;
+  --hold: #d95d39;
+  --hold-lip: #a73e20;
+  --live: #0c7489;
+  --live-lip: #084f5e;
+}
+
+/* Slim floating top control pill (auto-faded until hovered; hidden when locked) */
+.hud-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--pill-text);
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.42;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.hud-pill:hover,
+.hud-stage.is-dragging .hud-pill {
+  opacity: 0.98;
+}
+
+.hud-stage.is-locked .hud-pill {
+  display: none;
+}
+
+.pill-drag {
+  border: none;
+  background: transparent;
+  color: var(--pill-muted);
+  cursor: grab;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 1;
+  border-radius: 4px;
+}
+
+.hud-stage.is-dragging .pill-drag {
+  cursor: grabbing;
+  color: var(--pill-text);
+}
+
+.pill-layers {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px;
+  border-radius: 999px;
+  background: rgba(128, 145, 160, 0.16);
+}
+
+.pill-layer,
+.pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--pill-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.pill-layer:hover,
+.pill-btn:hover {
+  background: rgba(128, 145, 160, 0.24);
+  color: var(--pill-text);
+}
+
+.pill-layer.is-active {
+  background: var(--live);
+  color: #ffffff;
+}
+
+.pill-mode {
+  font-family: var(--font-sans);
+  padding: 3px 7px;
+  border: 1px solid var(--pill-border);
+  color: var(--pill-text);
+}
+
+.pill-live {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(24, 184, 207, 0.22);
+  color: var(--corner-accent);
+  white-space: nowrap;
+}
+
+.pill-live.is-visible {
+  display: inline-block;
+}
+
+.pill-live.is-higher-layer {
+  background: rgba(235, 107, 68, 0.24);
+  color: var(--hold);
+}
+
+.pill-lock,
+.pill-close {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 2px 5px;
+}
+
+/* Translucent click-through keyboard glass panel */
+.hud-board {
+  pointer-events: none;
+  width: calc(780px * var(--hud-scale));
+  max-width: calc(100vw - 24px);
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: var(--hud-opacity);
+  transition: opacity 150ms ease, width 150ms ease;
+}
+
+/* Shared SVG Keyboard styling inside Shadow DOM */
+.kb-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.kb-plate {
+  fill: var(--plate-bg);
+  stroke: var(--plate-border);
+  stroke-width: 1.2;
+}
+
+.kb-half-label {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.tb-outer {
+  fill: var(--plate-bg);
+  stroke: var(--plate-border);
+  stroke-width: 1.3;
+}
+
+.tb-inner {
+  fill: var(--key-unbound-face);
+  stroke: var(--plate-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.tb-label {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+
+.kb-key-body {
+  transition: transform 80ms ease;
+}
+
+.key-lip {
+  fill: var(--key-lip);
+}
+
+.key-face {
+  fill: var(--key-face);
+  stroke: var(--key-border);
+  stroke-width: 1;
+  transition: fill 100ms ease, stroke 100ms ease;
+}
+
+.key-homing {
+  fill: var(--text-muted);
+}
+
+.key-legend-sub {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+}
+
+.key-legend-corner {
+  fill: var(--corner-accent);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.key-legend-main {
+  fill: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.kb-key.is-long-label .key-legend-main {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.key-role-tag {
+  fill: #ffffff;
+  font-size: 7.5px;
+  font-weight: 700;
+}
+
+.kb-key.is-inner-mod .key-face {
+  fill: var(--key-mod-face);
+}
+
+.kb-key.is-inner-mod .key-legend-main {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text-secondary);
+}
+
+.kb-key.is-unbound {
+  opacity: 0.26;
+}
+
+.kb-key.is-unbound .key-face {
+  fill: var(--key-unbound-face);
+  stroke-dasharray: 3 2;
+}
+
+.kb-key.is-layer-active .key-face {
+  fill: var(--key-layer-face);
+  stroke: var(--corner-accent);
+  stroke-width: 1.25;
+}
+
+.kb-key.is-dim-row {
+  opacity: 0.52;
+}
+
+.kb-key.is-trans-key {
+  opacity: 0.3;
+}
+
+/* Active Layer Trigger (&mo / &lt / Tri-layer) highlight */
+.kb-key.is-hold .key-face,
+.kb-key.is-live-hold .key-face {
+  fill: var(--hold);
+  stroke: var(--hold);
+}
+
+.kb-key.is-hold .key-lip,
+.kb-key.is-live-hold .key-lip {
+  fill: var(--hold-lip);
+}
+
+.kb-key.is-hold .key-legend-main,
+.kb-key.is-hold .key-legend-sub,
+.kb-key.is-live-hold .key-legend-main,
+.kb-key.is-live-hold .key-legend-sub {
+  fill: #ffffff;
+}
+
+/* Live keydown feedback glow */
+.kb-key.is-live-pressed .kb-key-body {
+  transform: translateY(2.5px);
+}
+
+.kb-key.is-live-pressed .key-face {
+  fill: var(--live);
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.kb-key.is-live-pressed .key-lip {
+  fill: var(--live-lip);
+}
+
+.kb-key.is-live-pressed .key-legend-main,
+.kb-key.is-live-pressed .key-legend-sub,
+.kb-key.is-live-pressed .key-legend-corner,
+.kb-key.is-live-pressed .key-homing {
+  fill: #ffffff;
+}

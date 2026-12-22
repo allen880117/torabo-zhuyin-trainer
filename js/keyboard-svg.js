@@ -5,6 +5,7 @@
  */
 
 import { CODE_TO_ZHUYIN, formatZhuyinDisplay } from './bopomofo.js';
+import { findPhysicalKeyForCode, getLayerTriggerKeys } from './zmk-layout.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -295,6 +296,15 @@ export class SplitKeyboardView {
     });
     body.appendChild(mainText);
 
+    // Top-right secondary layer corner legend (used by cheatsheet dual-layer view).
+    const cornerText = svgEl('text', {
+      x: x + capW - 4.5,
+      y: y + 12.5,
+      'text-anchor': 'end',
+      class: 'key-legend-corner',
+    });
+    body.appendChild(cornerText);
+
     // Top-right role tag ("按住" / "點擊" / "同時") revealed only on highlighted gesture keys.
     const roleBadge = svgEl('text', {
       x: x + capW - 4.5,
@@ -313,13 +323,16 @@ export class SplitKeyboardView {
    */
   update({
     scheme = 'zhuyin',
-    gesture,
+    gesture = null,
     nextGesture = null,
     activeLayerPreview = null,
     legendMode = 'dual',
     layerRowPref = 'home',
     showHeatmap = false,
     telemetryBySymbol = {},
+    secondaryLayer = null,
+    showSecondaryZhuyin = true,
+    highlightLayerTriggers = false,
   }) {
     const displayLayer = activeLayerPreview !== null
       ? Math.min(activeLayerPreview, this.layout.layerCount - 1)
@@ -331,6 +344,11 @@ export class SplitKeyboardView {
     const altIndices = new Set((gesture?.altKeys || []).map((k) => k.physIdx));
     const nextIdx = nextGesture?.primaryKey?.physIdx ?? -1;
     const nextHoldIdx = nextGesture?.holdKey?.physIdx ?? -1;
+    const previewTriggerIndices = new Set(
+      highlightLayerTriggers && displayLayer > 0
+        ? getLayerTriggerKeys(this.layout, displayLayer).map((k) => k.physIdx)
+        : []
+    );
 
     for (const key of this.layout.keys) {
       const g = this.keyGroups.get(key.physIdx);
@@ -343,7 +361,7 @@ export class SplitKeyboardView {
 
       g.classList.remove(
         'is-hold', 'is-target', 'is-alt', 'is-next', 'is-next-hold',
-        'is-layer-active', 'is-dim-row',
+        'is-layer-active', 'is-dim-row', 'is-trans-key', 'is-long-label',
         'heat-1', 'heat-2', 'heat-3'
       );
 
@@ -358,12 +376,16 @@ export class SplitKeyboardView {
           if (layerRowPref === 'home' && key.row === 1) g.classList.add('is-dim-row');
           if (layerRowPref === 'top' && key.row === 2) g.classList.add('is-dim-row');
         }
+      } else if (highlightLayerTriggers && displayLayer > 0 && !previewTriggerIndices.has(key.physIdx)) {
+        g.classList.add('is-trans-key');
       }
 
       const subText = g.querySelector('.key-legend-sub');
       const mainText = g.querySelector('.key-legend-main');
+      const cornerText = g.querySelector('.key-legend-corner');
       const roleTag = g.querySelector('.key-role-tag');
       roleTag.textContent = '';
+      if (cornerText) cornerText.textContent = '';
 
       const zhuyinSym = bActive?.code ? CODE_TO_ZHUYIN[bActive.code] : null;
       const isAlphaKey = Boolean(bActive?.code && /^Key[A-Z]$/.test(bActive.code));
@@ -373,6 +395,11 @@ export class SplitKeyboardView {
       if (!b0 || b0.type === 'none') {
         subText.textContent = '';
         mainText.textContent = '';
+      } else if (legendMode === 'english') {
+        subText.textContent = displayLayer > 0 && hasDistinctLayerBinding
+          ? baseEnLabel
+          : (b0.holdLabel || '');
+        mainText.textContent = activeEnLabel;
       } else if (scheme === 'pinyin') {
         if (legendMode === 'blind' && isAlphaKey) {
           subText.textContent = '';
@@ -402,20 +429,47 @@ export class SplitKeyboardView {
           mainText.textContent = displayZy === '␣' ? 'SPACE' : displayZy;
         }
       } else {
-        subText.textContent = b0.holdLabel || '';
+        subText.textContent = displayLayer > 0 && hasDistinctLayerBinding
+          ? baseEnLabel
+          : (b0.holdLabel || '');
         mainText.textContent = activeEnLabel;
       }
 
+      // Render top-right secondary layer badge on L0 cheatsheet view (e.g. L1 digits/symbols).
+      if (cornerText && secondaryLayer !== null && displayLayer === 0 && b0 && b0.type !== 'none') {
+        const bSec = key.layers[secondaryLayer];
+        const hasDistinctSec = bSec && bSec.type !== 'trans' && bSec.type !== 'none';
+        if (hasDistinctSec) {
+          const isSecDigit = /^Digit[0-9]$/.test(bSec.code || '');
+          const skipDuplicateDigit = isSecDigit && this.layout.hasDualRowNumbersL1
+            && ((layerRowPref === 'home' && key.row === 1)
+              || (layerRowPref === 'top' && key.row === 2));
+          if (!skipDuplicateDigit) {
+            const secZy = showSecondaryZhuyin && bSec.code ? CODE_TO_ZHUYIN[bSec.code] : null;
+            const shortLabel = bSec.label === 'CAPS' ? 'CAP' : bSec.label;
+            cornerText.textContent = secZy ? `${shortLabel}${formatZhuyinDisplay(secZy)}` : shortLabel;
+          }
+        }
+      }
+
+      // Scale down long keycap labels (e.g. SPACE, BKSP, PgUp, Vol+, Scr↑) to fit 1u caps cleanly.
+      if (mainText.textContent.length >= 4) {
+        g.classList.add('is-long-label');
+      }
+
       // Apply gesture states with clear priority: Hold / Combo / Target > Alt > Lookahead.
-      if (key.physIdx === holdIdx) {
+      if (key.physIdx === holdIdx || previewTriggerIndices.has(key.physIdx)) {
         g.classList.add('is-hold');
         roleTag.textContent = '按住';
+        if (cornerText) cornerText.textContent = '';
       } else if (comboIndices.has(key.physIdx)) {
         g.classList.add('is-target');
         roleTag.textContent = '同時';
+        if (cornerText) cornerText.textContent = '';
       } else if (key.physIdx === primaryIdx) {
         g.classList.add('is-target');
         roleTag.textContent = '點擊';
+        if (cornerText) cornerText.textContent = '';
         if (legendMode === 'blind') {
           if (scheme === 'pinyin' && isAlphaKey) mainText.textContent = activeEnLabel;
           else if (zhuyinSym) mainText.textContent = formatZhuyinDisplay(zhuyinSym);
@@ -512,24 +566,10 @@ export class SplitKeyboardView {
 
   // Trigger brief tactile key depression or crimson error flash on the matching physical key.
   flashCode(domCode, type = 'press', layerRowPref = 'home') {
-    const matches = [];
-    for (const key of this.layout.keys) {
-      if (key.layers[0]?.code === domCode || key.layers[1]?.code === domCode) {
-        matches.push(key);
-      }
-    }
-    if (matches.length === 0) return;
+    const resolved = findPhysicalKeyForCode(this.layout, domCode, layerRowPref, 0);
+    if (!resolved) return;
 
-    matches.sort((a, b) => {
-      const aL0 = a.layers[0]?.code === domCode ? 0 : 1;
-      const bL0 = b.layers[0]?.code === domCode ? 0 : 1;
-      if (aL0 !== bL0) return aL0 - bL0;
-      if (layerRowPref === 'top') return a.row - b.row;
-      return (a.row === 2 ? 0 : 1) - (b.row === 2 ? 0 : 1);
-    });
-
-    const targetKey = matches[0];
-    const g = this.keyGroups.get(targetKey.physIdx);
+    const g = this.keyGroups.get(resolved.key.physIdx);
     if (!g) return;
 
     const cls = type === 'error' ? 'is-error-flash' : 'is-pressed';
@@ -537,6 +577,35 @@ export class SplitKeyboardView {
     void g.getBoundingClientRect();
     g.classList.add(cls);
     window.setTimeout(() => g.classList.remove(cls), type === 'error' ? 360 : 140);
+  }
+
+  // Highlight sustained live-pressed keys and any inferred mo/lt hold triggers in overlay mode.
+  setLivePressed(pressedCodes, { layerRowPref = 'home', preferredLayer = 0 } = {}) {
+    const activePhys = new Set();
+    const inferredHolds = new Set();
+    let latestResolved = null;
+
+    for (const domCode of pressedCodes) {
+      const resolved = findPhysicalKeyForCode(
+        this.layout,
+        domCode,
+        layerRowPref,
+        preferredLayer
+      );
+      if (!resolved) continue;
+      activePhys.add(resolved.key.physIdx);
+      for (const hk of resolved.holdKeys) {
+        inferredHolds.add(hk.physIdx);
+      }
+      latestResolved = resolved;
+    }
+
+    for (const [physIdx, g] of this.keyGroups.entries()) {
+      g.classList.toggle('is-live-pressed', activePhys.has(physIdx));
+      g.classList.toggle('is-live-hold', inferredHolds.has(physIdx) && !activePhys.has(physIdx));
+    }
+
+    return latestResolved;
   }
 }
 

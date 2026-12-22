@@ -1,0 +1,87 @@
+{
+  "manifest_version": 3,
+  "name": "Torabo 鍵盤浮窗速查 (Keyboard Cheatsheet)",
+  "short_name": "Torabo HUD",
+  "version": "1.0.0",
+  "description": "在任意網頁顯示半透明滑鼠穿透的分體鍵盤速查浮窗，支援 torabo-tsuki LP、大千注音、L0–L4 切層檢視與即時按鍵亮起。",
+  "icons": {
+    "16": "extension/icons/icon16.png",
+    "48": "extension/icons/icon48.png",
+    "128": "extension/icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "action": {
+    "default_title": "Torabo 鍵盤浮窗速查",
+    "default_popup": "extension/popup.html",
+    "default_icon": {
+      "16": "extension/icons/icon16.png",
+      "48": "extension/icons/icon48.png",
+      "128": "extension/icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "extension/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "extension/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "extension/overlay.js",
+        "extension/overlay.css",
+        "extension/state.js",
+        "js/zmk-layout.js",
+        "js/presets.js",
+        "js/bopomofo.js",
+        "js/keyboard-svg.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "commands": {
+    "toggle-overlay": {
+      "suggested_key": {
+        "default": "Alt+Shift+K",
+        "mac": "MacCtrl+Shift+K"
+      },
+      "description": "顯示 / 隱藏半透明鍵盤浮窗"
+    },
+    "cycle-layer": {
+      "suggested_key": {
+        "default": "Alt+Shift+L",
+        "mac": "MacCtrl+Shift+L"
+      },
+      "description": "切換檢視鍵盤層數 (L0–L4)"
+    },
+    "cycle-mode": {
+      "suggested_key": {
+        "default": "Alt+Shift+M",
+        "mac": "MacCtrl+Shift+M"
+      },
+      "description": "切換鍵帽標示模式 (注音 / 英文)"
+    },
+    "toggle-lock": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "MacCtrl+Shift+P"
+      },
+      "description": "鎖定 / 解鎖浮窗完全滑鼠穿透"
+    }
+  }
+}

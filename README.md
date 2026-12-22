@@ -35,10 +35,23 @@ python3 -m http.server 8765
 
 在 GitHub Repository 的 **Settings → Pages** 將 Source 設為 `Deploy from a branch`，Branch 選 `main`（`/ (root)`）即可免伺服器直接使用。
 
+## Chrome 半透明鍵盤浮窗擴充功能（Cheatsheet Overlay）
+
+本專案根目錄直接包含 Chrome Manifest V3 擴充功能（零建置，與網頁共用同一套 ZMK 解析器、預設配置與鍵盤 SVG），可在任意網頁顯示半透明且滑鼠可穿透的鍵盤速查浮窗：
+
+1. 在 Chrome 開啟 `chrome://extensions/`，打開右上角 **開發人員模式（Developer mode）**。
+2. 點選 **載入未封裝項目（Load unpacked）**，直接選擇整個 `torabo-zhuyin-trainer` 資料夾。
+3. 開啟任意一般網頁即可看到浮窗，並可使用以下預設快捷鍵（可於 `chrome://extensions/shortcuts` 自訂）：
+   - `Alt+Shift+K`（macOS：`Ctrl+Shift+K`）：顯示 / 隱藏浮窗
+   - `Alt+Shift+L`（macOS：`Ctrl+Shift+L`）：依序檢視 `L0`–`L4`（包含 `Tri-layer` 同時亮起 `mo 1 + mo 2`）
+   - `Alt+Shift+M`（macOS：`Ctrl+Shift+M`）：切換 `注音+L1` / `英+L1` / `純注音` / `純英文`
+   - `Alt+Shift+P`（macOS：`Ctrl+Shift+P`）：鎖定 / 解鎖完全滑鼠穿透（隱藏頂部細控制條）
+
 ## 資料驗證
 
 ```bash
 python3 tests/verify_data.py
+python3 tests/verify_extension.py
 # 若要同時比對本地 ZMK keymap.keymap：
 python3 tests/verify_data.py --keymap /path/to/config/keymap.keymap
 ```

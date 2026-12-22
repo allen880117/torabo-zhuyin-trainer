@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Torabo 鍵盤浮窗設定</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" class="brand-icon" width="24" height="24">
+        <div>
+          <h1>Torabo 鍵盤浮窗</h1>
+          <p class="subtitle" id="preset-summary">torabo-tsuki LP (M · 52 鍵)</p>
+        </div>
+      </div>
+      <label class="switch" title="顯示或隱藏半透明鍵盤浮窗">
+        <input type="checkbox" id="toggle-visible">
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <div class="notice is-hidden" id="restricted-notice" role="status">
+      此 Chrome 系統分頁不允許注入浮窗，切回一般網頁即可顯示。
+    </div>
+
+    <section class="card">
+      <div class="section-row">
+        <span class="label">檢視層數 (Layer)</span>
+        <span class="hint" id="layer-hint">L0 基本</span>
+      </div>
+      <div class="chip-grid" id="layer-chips" role="group" aria-label="切換鍵盤層數"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-row">
+        <span class="label">標示模式</span>
+      </div>
+      <div class="chip-grid cols-4" id="mode-chips" role="group" aria-label="切換標示模式"></div>
+
+      <div class="sub-block" id="row-pref-block">
+        <div class="section-row">
+          <span class="label">L1 數字副標偏好列</span>
+        </div>
+        <div class="chip-grid cols-3" id="row-pref-chips" role="group" aria-label="L1 數字偏好列">
+          <button type="button" class="chip" data-row-pref="home">中排 A–;</button>
+          <button type="button" class="chip" data-row-pref="top">上排 Q–P</button>
+          <button type="button" class="chip" data-row-pref="both">雙排同顯</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="range-row">
+        <div class="section-row">
+          <span class="label">透明度</span>
+          <span class="mono-val" id="opacity-val">62%</span>
+        </div>
+        <input type="range" id="opacity-slider" min="15" max="95" step="1">
+      </div>
+
+      <div class="range-row">
+        <div class="section-row">
+          <span class="label">縮放大小</span>
+          <span class="mono-val" id="scale-val">72%</span>
+        </div>
+        <input type="range" id="scale-slider" min="45" max="110" step="1">
+      </div>
+
+      <div class="sub-block">
+        <div class="section-row">
+          <span class="label">停靠位置</span>
+          <span class="hint">或拖曳浮窗頂部 ⋮⋮</span>
+        </div>
+        <div class="chip-grid cols-4" id="dock-chips">
+          <button type="button" class="chip" data-dock="bottom-center">中下</button>
+          <button type="button" class="chip" data-dock="bottom-right">右下</button>
+          <button type="button" class="chip" data-dock="bottom-left">左下</button>
+          <button type="button" class="chip" data-dock="top-center">中上</button>
+        </div>
+      </div>
+
+      <div class="sub-block inline-controls">
+        <div class="chip-grid cols-3 compact" id="theme-chips" aria-label="浮窗主題">
+          <button type="button" class="chip" data-theme="auto">自動</button>
+          <button type="button" class="chip" data-theme="dark">深色</button>
+          <button type="button" class="chip" data-theme="light">淺色</button>
+        </div>
+        <label class="lock-toggle" title="隱藏控制條，讓整個浮窗 100% 穿透滑鼠事件">
+          <input type="checkbox" id="toggle-locked">
+          <span>🔒 全穿透</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-row">
+        <label class="label" for="preset-select">鍵盤配置</label>
+      </div>
+      <select id="preset-select" class="select-input"></select>
+
+      <details class="keymap-details" id="keymap-details">
+        <summary>貼上自訂 ZMK keymap.keymap（選填）</summary>
+        <textarea
+          id="custom-keymap-input"
+          class="keymap-textarea"
+          rows="5"
+          placeholder="貼上 torabo-tsuki LP 的 config/keymap.keymap 內容..."
+          spellcheck="false"
+        ></textarea>
+        <div class="keymap-actions">
+          <button type="button" class="btn primary" id="apply-keymap-btn">套用 Keymap</button>
+          <button type="button" class="btn" id="reset-keymap-btn">恢復預設</button>
+        </div>
+        <p class="status-msg" id="keymap-status" aria-live="polite"></p>
+      </details>
+    </section>
+
+    <footer class="popup-footer">
+      <div class="shortcuts-list" id="shortcuts-list"></div>
+      <div class="footer-links">
+        <button type="button" class="link-btn" id="open-shortcuts-btn">自訂快捷鍵</button>
+        <button type="button" class="link-btn" id="open-trainer-btn">開啟練習網站 ↗</button>
+      </div>
+    </footer>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
