@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Torabo 鍵盤浮窗 (Standalone HUD)</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    body.is-browser-preview {
+      background: linear-gradient(145deg, #1b2430 0%, #0e141b 100%) !important;
+    }
+  </style>
+</head>
+<body>
+  <script type="module" src="./desktop/hud-app.js"></script>
+</body>
+</html>

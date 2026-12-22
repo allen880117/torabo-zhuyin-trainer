@@ -63,10 +63,11 @@ function formatLiveBadgeText(resolved) {
  * Self-contained HUD controller mounted inside a ShadowRoot.
  */
 export class ToraboOverlayHud {
-  constructor({ cssText, initialState, onStatePatch }) {
+  constructor({ cssText, initialState, onStatePatch, nativeHost = false }) {
     this.cssText = cssText;
     this.state = normalizeState(initialState);
     this.onStatePatch = onStatePatch;
+    this.nativeHost = Boolean(nativeHost);
 
     this.host = null;
     this.shadow = null;
@@ -137,7 +138,7 @@ export class ToraboOverlayHud {
 
     // Build HUD container, slim auto-fade control pill, and click-through keyboard deck.
     const stage = document.createElement('div');
-    stage.className = 'hud-stage';
+    stage.className = this.nativeHost ? 'hud-stage is-native-host' : 'hud-stage';
     stage.innerHTML = `
       <div class="hud-pill" role="toolbar" aria-label="Torabo 鍵盤浮窗控制條">
         <button type="button" class="pill-drag" title="拖曳移動浮窗位置" aria-label="拖曳移動">⋮⋮</button>
@@ -338,7 +339,7 @@ export class ToraboOverlayHud {
 
   // Position the HUD via dock preset or clamped custom viewport percentages.
   applyPosition() {
-    if (!this.stageEl) return;
+    if (!this.stageEl || this.nativeHost) return;
     const s = this.stageEl.style;
     const pad = 16;
 
@@ -412,6 +413,35 @@ export class ToraboOverlayHud {
       layerRowPref: this.state.layerRowPref,
       preferredLayer: this.state.activeLayer,
     });
+  }
+
+  // Highlight a key press injected by a native desktop host (macOS Hammerspoon / Windows hook).
+  setExternalKey(domCode, isDown) {
+    if (!this.kbView || !domCode) return null;
+    if (isDown) {
+      this.pressedCodes.add(domCode);
+    } else {
+      this.pressedCodes.delete(domCode);
+    }
+    const resolved = this.kbView.setLivePressed(this.pressedCodes, {
+      layerRowPref: this.state.layerRowPref,
+      preferredLayer: this.state.activeLayer,
+    });
+    if (isDown && resolved && this.liveChipEl) {
+      this.liveChipEl.textContent = formatLiveBadgeText(resolved);
+      this.liveChipEl.classList.add('is-visible');
+      this.liveChipEl.classList.toggle('is-higher-layer', resolved.layer > 0);
+      if (this.liveTimer) window.clearTimeout(this.liveTimer);
+      this.liveTimer = window.setTimeout(() => {
+        this.liveChipEl?.classList.remove('is-visible');
+      }, 950);
+    }
+    return resolved;
+  }
+
+  // Clear all held native keypress states cleanly.
+  clearExternalKeys() {
+    this.handleBlur();
   }
 
   // Clear stuck key highlights when tab loses focus or switches away.

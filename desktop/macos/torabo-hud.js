@@ -1,0 +1,343 @@
+#!/usr/bin/osascript -l JavaScript
+/**
+ * Zero-install macOS translucent click-through keyboard overlay.
+ *
+ * Uses macOS built-in /usr/bin/osascript (JXA) + AppKit NSPanel + WKWebView
+ * so no Xcode install or third-party runtime is needed.
+ */
+
+ObjC.import('AppKit');
+ObjC.import('Foundation');
+ObjC.import('WebKit');
+
+const DEFAULT_URL = 'https://allen880117.github.io/torabo-zhuyin-trainer/hud.html?native=1';
+
+const PRESETS = [
+  { id: 'torabo-m', label: 'torabo-tsuki LP (M · 52)' },
+  { id: 'torabo-l', label: 'torabo-tsuki LP (L · 66)' },
+  { id: 'mac-ansi', label: 'MacBook / Mac ANSI' },
+  { id: 'hhkb', label: 'HHKB (60 鍵)' },
+  { id: 'ansi-60', label: '標準 ANSI 60%' },
+  { id: 'corne-42', label: 'Corne (42 鍵分體)' },
+  { id: 'sofle-58', label: 'Sofle / Lily58 (58 鍵)' },
+];
+
+const DISPLAY_MODES = [
+  { id: 'zhuyin-l1', label: '注音 + L1 副標' },
+  { id: 'english-l1', label: '英文 + L1 副標' },
+  { id: 'zhuyin-only', label: '純注音' },
+  { id: 'english-only', label: '純英文' },
+];
+
+const SIZES = [
+  { w: 580, h: 255, label: '小 (580px)' },
+  { w: 720, h: 310, label: '中 (720px)' },
+  { w: 860, h: 365, label: '大 (860px)' },
+  { w: 1000, h: 420, label: '特大 (1000px)' },
+];
+
+function run(argv) {
+  const hudUrl = (argv && argv.length > 0 && argv[0]) ? String(argv[0]) : DEFAULT_URL;
+
+  const state = {
+    visible: true,
+    locked: true,
+    activeLayer: 0,
+    displayMode: 'zhuyin-l1',
+    layerRowPref: 'home',
+    opacity: 0.68,
+    theme: 'dark',
+    presetId: 'torabo-m',
+    dock: 'bottom-center',
+    width: 720,
+    height: 310,
+  };
+
+  // Run as a lightweight Menu Bar accessory app (no Dock icon clutter).
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+
+  // Create a borderless, non-activating floating NSPanel across all Spaces & full-screen apps.
+  const styleMask = $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskNonactivatingPanel;
+  const initRect = $.NSMakeRect(200, 80, state.width, state.height);
+  const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(
+    initRect,
+    styleMask,
+    $.NSBackingStoreBuffered,
+    false
+  );
+  panel.setLevel($.NSStatusWindowLevel);
+  panel.setCollectionBehavior(
+    $.NSWindowCollectionBehaviorCanJoinAllSpaces |
+    $.NSWindowCollectionBehaviorFullScreenAuxiliary |
+    $.NSWindowCollectionBehaviorStationary
+  );
+  panel.setOpaque(false);
+  panel.setHasShadow(false);
+  panel.setBackgroundColor($.NSColor.clearColor);
+  panel.setHidesOnDeactivate(false);
+  panel.setIgnoresMouseEvents(true);
+  panel.setMovableByWindowBackground(true);
+
+  let statusItem = null;
+  let webView = null;
+
+  function evalBridge(jsExpr) {
+    if (!webView) return;
+    webView.evaluateJavaScriptCompletionHandler($(jsExpr), null);
+  }
+
+  function pushHudState(patch) {
+    Object.assign(state, patch);
+    const payload = JSON.stringify({
+      activeLayer: state.activeLayer,
+      displayMode: state.displayMode,
+      layerRowPref: state.layerRowPref,
+      opacity: state.opacity,
+      theme: state.theme,
+      presetId: state.presetId,
+      locked: state.locked,
+    });
+    evalBridge(`window.toraboBridge && window.toraboBridge.setState(${payload});`);
+    refreshStatusTitle();
+  }
+
+  function refreshStatusTitle() {
+    if (!statusItem || !statusItem.button) return;
+    if (!state.visible) {
+      statusItem.button.setTitle($('⌨ 隱'));
+      return;
+    }
+    const lockMark = state.locked ? '' : ' 🔓';
+    statusItem.button.setTitle($(`⌨ L${state.activeLayer}${lockMark}`));
+  }
+
+  // Find the screen currently containing the mouse pointer (falls back to mainScreen).
+  function findActiveScreen() {
+    const mouse = $.NSEvent.mouseLocation;
+    const screens = $.NSScreen.screens;
+    const count = screens.count;
+    for (let i = 0; i < count; i += 1) {
+      const scr = screens.objectAtIndex(i);
+      const f = scr.frame;
+      if (
+        mouse.x >= f.origin.x &&
+        mouse.x <= f.origin.x + f.size.width &&
+        mouse.y >= f.origin.y &&
+        mouse.y <= f.origin.y + f.size.height
+      ) {
+        return scr;
+      }
+    }
+    return $.NSScreen.mainScreen;
+  }
+
+  function positionPanel(dockMode = state.dock) {
+    state.dock = dockMode;
+    const screen = findActiveScreen();
+    const vf = screen.visibleFrame;
+    const pad = 18;
+    const w = state.width;
+    const h = state.height;
+    let x = vf.origin.x + (vf.size.width - w) / 2;
+    let y = vf.origin.y + pad;
+
+    if (dockMode === 'bottom-left') {
+      x = vf.origin.x + pad;
+      y = vf.origin.y + pad;
+    } else if (dockMode === 'bottom-right') {
+      x = vf.origin.x + vf.size.width - w - pad;
+      y = vf.origin.y + pad;
+    } else if (dockMode === 'top-center') {
+      x = vf.origin.x + (vf.size.width - w) / 2;
+      y = vf.origin.y + vf.size.height - h - pad;
+    }
+    panel.setFrameDisplay($.NSMakeRect(Math.round(x), Math.round(y), w, h), true);
+  }
+
+  function setVisible(show) {
+    state.visible = Boolean(show);
+    if (state.visible) {
+      panel.orderFrontRegardless();
+    } else {
+      panel.orderOut(null);
+    }
+    refreshStatusTitle();
+  }
+
+  function setClickThrough(locked) {
+    state.locked = Boolean(locked);
+    panel.setIgnoresMouseEvents(state.locked);
+    pushHudState({ locked: state.locked });
+  }
+
+  // Handle state and hostAction messages posted from hud.html (including Hammerspoon SSE).
+  ObjC.registerSubclass({
+    name: 'ToraboScriptHandler',
+    protocols: ['WKScriptMessageHandler'],
+    methods: {
+      'userContentController:didReceiveScriptMessage:': {
+        types: ['void', ['id', 'id']],
+        implementation: function (_controller, message) {
+          try {
+            const body = ObjC.deepUnwrap(message.body);
+            if (!body || typeof body !== 'object') return;
+            if (body.type === 'state' && body.state) {
+              state.activeLayer = Number(body.state.activeLayer) || 0;
+              refreshStatusTitle();
+            } else if (body.type === 'hostAction') {
+              if (body.action === 'toggleVisible') setVisible(!state.visible);
+              else if (body.action === 'toggleLock') setClickThrough(!state.locked);
+              else if (body.action === 'followScreen') positionPanel(state.dock);
+              else if (body.action === 'quit') app.terminate(null);
+            }
+          } catch (_err) {
+            // Keep panel running cleanly on malformed payloads.
+          }
+        },
+      },
+    },
+  });
+
+  // Handle macOS Menu Bar item actions cleanly via Objective-C target-action.
+  ObjC.registerSubclass({
+    name: 'ToraboMenuDelegate',
+    methods: {
+      'onAction:': {
+        types: ['void', ['id']],
+        implementation: function (sender) {
+          const cmd = ObjC.unwrap(sender.representedObject);
+          if (!cmd) return;
+          const [kind, val] = cmd.split(':');
+
+          if (kind === 'toggleVisible') setVisible(!state.visible);
+          else if (kind === 'toggleLock') setClickThrough(!state.locked);
+          else if (kind === 'layer') {
+            setVisible(true);
+            pushHudState({ activeLayer: Number(val) });
+          } else if (kind === 'mode') {
+            setVisible(true);
+            pushHudState({ displayMode: val });
+          } else if (kind === 'row') {
+            pushHudState({ layerRowPref: val });
+          } else if (kind === 'opacity') {
+            pushHudState({ opacity: Number(val) });
+          } else if (kind === 'theme') {
+            pushHudState({ theme: val });
+          } else if (kind === 'preset') {
+            pushHudState({ presetId: val, activeLayer: 0 });
+          } else if (kind === 'size') {
+            const [wStr, hStr] = val.split('x');
+            state.width = Number(wStr);
+            state.height = Number(hStr);
+            positionPanel(state.dock);
+          } else if (kind === 'dock') {
+            positionPanel(val);
+          } else if (kind === 'reload') {
+            webView.reload;
+          } else if (kind === 'quit') {
+            app.terminate(null);
+          }
+        },
+      },
+    },
+  });
+
+  const scriptHandler = $.ToraboScriptHandler.alloc.init;
+  const menuDelegate = $.ToraboMenuDelegate.alloc.init;
+
+  // Build transparent WKWebView wired to the script message channel.
+  const config = $.WKWebViewConfiguration.alloc.init;
+  config.userContentController.addScriptMessageHandlerName(scriptHandler, $('torabo'));
+  webView = $.WKWebView.alloc.initWithFrameConfiguration(
+    $.NSMakeRect(0, 0, state.width, state.height),
+    config
+  );
+  webView.setAutoresizingMask($.NSViewWidthSizable | $.NSViewHeightSizable);
+  webView.setValueForKey($.NSNumber.numberWithBool(false), $('drawsBackground'));
+  panel.contentView.addSubview(webView);
+
+  const reqUrl = $.NSURL.URLWithString($(hudUrl));
+  webView.loadRequest($.NSURLRequest.requestWithURL(reqUrl));
+
+  // Helper to construct NSMenuItem bound to menuDelegate.
+  function makeItem(title, cmd) {
+    const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(
+      $(title),
+      'onAction:',
+      $('')
+    );
+    item.setTarget(menuDelegate);
+    item.setRepresentedObject($(cmd));
+    return item;
+  }
+
+  function makeSubmenu(title, entries) {
+    const parent = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent($(title), '', $(''));
+    const sub = $.NSMenu.alloc.init;
+    for (const [label, cmd] of entries) {
+      sub.addItem(makeItem(label, cmd));
+    }
+    parent.setSubmenu(sub);
+    return parent;
+  }
+
+  // Construct macOS Menu Bar controls.
+  statusItem = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength);
+  const menu = $.NSMenu.alloc.init;
+  menu.addItem(makeItem('顯示 / 隱藏浮窗', 'toggleVisible:1'));
+  menu.addItem(makeItem('鎖定 / 解鎖滑鼠穿透（解鎖可點選與拖曳）', 'toggleLock:1'));
+  menu.addItem($.NSMenuItem.separatorItem);
+
+  menu.addItem(makeSubmenu('切換層數 (Layer)', [
+    ['L0 基本（主鍵＋L1 副標）', 'layer:0'],
+    ['L1 數字 / 符號', 'layer:1'],
+    ['L2 方向鍵 / 媒體', 'layer:2'],
+    ['L3 滑鼠滾輪', 'layer:3'],
+    ['L4 F1–F12 / 藍牙 (Tri-layer)', 'layer:4'],
+  ]));
+
+  menu.addItem(makeSubmenu('標示模式', DISPLAY_MODES.map((m) => [m.label, `mode:${m.id}`])));
+
+  menu.addItem(makeSubmenu('L1 數字偏好列', [
+    ['中排 A–;', 'row:home'],
+    ['上排 Q–P', 'row:top'],
+    ['雙排同顯', 'row:both'],
+  ]));
+
+  menu.addItem(makeSubmenu('透明度', [
+    ['30%（極淡）', 'opacity:0.30'],
+    ['45%（柔和）', 'opacity:0.45'],
+    ['65%（預設）', 'opacity:0.65'],
+    ['80%（清晰）', 'opacity:0.80'],
+    ['92%（高對比）', 'opacity:0.92'],
+  ]));
+
+  menu.addItem(makeSubmenu('視窗大小', SIZES.map((s) => [s.label, `size:${s.w}x${s.h}`])));
+
+  menu.addItem(makeSubmenu('停靠位置', [
+    ['中下（目前滑鼠螢幕）', 'dock:bottom-center'],
+    ['右下（目前滑鼠螢幕）', 'dock:bottom-right'],
+    ['左下（目前滑鼠螢幕）', 'dock:bottom-left'],
+    ['中上（目前滑鼠螢幕）', 'dock:top-center'],
+  ]));
+
+  menu.addItem(makeSubmenu('毛玻璃主題', [
+    ['深色毛玻璃', 'theme:dark'],
+    ['淺色毛玻璃', 'theme:light'],
+    ['跟隨系統', 'theme:auto'],
+  ]));
+
+  menu.addItem(makeSubmenu('鍵盤配置', PRESETS.map((p) => [p.label, `preset:${p.id}`])));
+
+  menu.addItem($.NSMenuItem.separatorItem);
+  menu.addItem(makeItem('重新載入鍵盤畫面', 'reload:1'));
+  menu.addItem(makeItem('結束 Torabo HUD', 'quit:1'));
+  statusItem.setMenu(menu);
+
+  positionPanel('bottom-center');
+  refreshStatusTitle();
+  panel.orderFrontRegardless();
+
+  app.run;
+}

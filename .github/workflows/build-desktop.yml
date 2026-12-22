@@ -1,0 +1,56 @@
+name: Verify & Build Desktop HUD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run data, extension, and desktop static checks
+        run: |
+          python3 tests/verify_data.py
+          python3 tests/verify_extension.py
+          python3 tests/verify_desktop.py
+          shellcheck desktop/macos/launch-mac.sh
+
+  verify-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check macOS JXA and shell launcher
+        run: |
+          bash -n desktop/macos/launch-mac.sh
+          osacompile -l JavaScript -o /tmp/torabo_hud_check.scpt desktop/macos/torabo-hud.js
+          rm -f /tmp/torabo_hud_check.scpt
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish single-file Windows x64 executable
+        run: |
+          dotnet publish desktop/windows/ToraboHud/ToraboHud.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o dist/win-x64
+      - name: Upload ToraboHUD-win-x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToraboHUD-win-x64
+          path: dist/win-x64/ToraboHUD.exe

@@ -47,11 +47,40 @@ python3 -m http.server 8765
    - `Alt+Shift+M`（macOS：`Ctrl+Shift+M`）：切換 `注音+L1` / `英+L1` / `純注音` / `純英文`
    - `Alt+Shift+P`（macOS：`Ctrl+Shift+P`）：鎖定 / 解鎖完全滑鼠穿透（隱藏頂部細控制條）
 
+## 跨平台系統級桌面浮窗（macOS + Windows 10/11）
+
+如果想讓半透明鍵盤浮窗**跨所有桌面 App、終端機、IDE 與全螢幕視窗**永遠置頂並穿透滑鼠（不僅限於瀏覽器分頁），所有桌面啟動器都共用同一份透明單頁 `hud.html`：
+
+### macOS（零安裝原生模式 & Hammerspoon 進階模式）
+
+- **零安裝模式（免裝任何軟體，直接使用系統內建 `osascript`）**：
+  ```bash
+  ./desktop/macos/launch-mac.sh
+  ```
+  會在右上角選單列出現 `⌨ L0`，浮窗預設 100% 穿透滑鼠並橫跨所有桌面空間與全螢幕視窗；點擊選單列即可切換層數、注音／英文模式、透明度、尺寸、停靠位置與鍵盤配置。
+- **進階模式（搭配 [Hammerspoon](https://www.hammerspoon.org/)，新增全域快捷鍵＋即時按鍵亮起）**：
+  在 `~/.hammerspoon/init.lua` 加入兩行並 Reload Config：
+  ```lua
+  local torabo = dofile(os.getenv("HOME") .. "/torabo-zhuyin-trainer/desktop/macos/hammerspoon/torabo_hud.lua")
+  torabo.start()
+  ```
+  即自動啟動原生全穿透浮窗，並啟用全域快捷鍵 `Ctrl+Shift+K/L/M/P` 與跨 App 即時按鍵亮起（偵測到 macOS 密碼 Secure Input 時自動暫停）。
+
+### Windows 10 / 11 PC（原生 WebView2 單檔執行檔）
+
+- **直接下載免安裝執行檔**：從本 Repo 的 **GitHub Actions → `Verify & Build Desktop HUD` → Artifacts** 下載 `ToraboHUD-win-x64`（內含單檔 `ToraboHUD.exe`，免裝 `.NET SDK`，直接雙擊即可執行；若放在本 Repo 目錄內會優先載入本機檔案，否則自動載入 GitHub Pages 的 `hud.html`）。
+- **或自行從原始碼建置**：
+  ```powershell
+  dotnet run --project desktop/windows/ToraboHud/ToraboHud.csproj
+  ```
+- 支援右下角系統匣選單、全域快捷鍵 `Alt+Shift+K/L/M/P`（`P` 切換滑鼠穿透與拖曳列）與跨視窗即時按鍵亮起（系統匣可一鍵開關）。
+
 ## 資料驗證
 
 ```bash
 python3 tests/verify_data.py
 python3 tests/verify_extension.py
+python3 tests/verify_desktop.py
 # 若要同時比對本地 ZMK keymap.keymap：
 python3 tests/verify_data.py --keymap /path/to/config/keymap.keymap
 ```
