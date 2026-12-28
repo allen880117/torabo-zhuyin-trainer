@@ -22,7 +22,13 @@ const NS_COLLECTION_STATIONARY = 1 << 4;
 const NS_COLLECTION_FULLSCREEN_AUX = 1 << 8;
 const NS_VIEW_WIDTH_SIZABLE = 2;
 const NS_VIEW_HEIGHT_SIZABLE = 16;
+const NS_VIEW_MIN_Y_MARGIN = 8;
+const NS_VIEW_MIN_X_MARGIN = 1;
 const NS_VARIABLE_STATUS_ITEM_LENGTH = -1.0;
+const NS_BOX_CUSTOM = 4;
+const NS_NO_TITLE = 0;
+const NS_BEZEL_ROUNDED = 1;
+const DRAG_BAR_H = 28;
 
 const PRESETS = [
   { id: 'torabo-m', label: 'torabo-tsuki LP (M · 52)' },
@@ -94,6 +100,7 @@ function run(argv) {
 
   let statusItem = null;
   let webView = null;
+  let dragBar = null;
   const reqUrl = $.NSURL.URLWithString($(hudUrl));
 
   function evalBridge(jsExpr) {
@@ -156,7 +163,7 @@ function run(argv) {
     const vf = screen.visibleFrame;
     const pad = 18;
     const w = state.width;
-    const h = state.height;
+    const h = state.height + (state.locked ? 0 : DRAG_BAR_H);
     let x = vf.origin.x + (vf.size.width - w) / 2;
     let y = vf.origin.y + pad;
 
@@ -184,7 +191,25 @@ function run(argv) {
   }
 
   function setClickThrough(locked) {
-    state.locked = Boolean(locked);
+    const nextLocked = Boolean(locked);
+    if (nextLocked === state.locked) return;
+    state.locked = nextLocked;
+
+    // Expand panel upward by DRAG_BAR_H when unlocked so the keyboard stays anchored in place.
+    const f = panel.frame;
+    const nextH = state.height + (state.locked ? 0 : DRAG_BAR_H);
+    panel.setFrameDisplay(
+      $.NSMakeRect(Math.round(f.origin.x), Math.round(f.origin.y), state.width, nextH),
+      true
+    );
+    if (webView) {
+      webView.setFrame($.NSMakeRect(0, 0, state.width, state.height));
+    }
+    if (dragBar) {
+      dragBar.setFrame($.NSMakeRect(0, state.height, state.width, DRAG_BAR_H));
+      dragBar.setHidden(state.locked);
+    }
+
     panel.setIgnoresMouseEvents(state.locked);
     pushHudState({ locked: state.locked });
   }
@@ -248,6 +273,8 @@ function run(argv) {
             state.width = Number(wStr);
             state.height = Number(hStr);
             positionPanel(state.dock);
+            if (webView) webView.setFrame($.NSMakeRect(0, 0, state.width, state.height));
+            if (dragBar) dragBar.setFrame($.NSMakeRect(0, state.height, state.width, DRAG_BAR_H));
           } else if (kind === 'dock') {
             positionPanel(val);
           } else if (kind === 'reload') {
@@ -261,6 +288,12 @@ function run(argv) {
         types: ['void', ['id']],
         implementation: function () {
           pollTitleBridge();
+        },
+      },
+      'onLockClick:': {
+        types: ['void', ['id']],
+        implementation: function () {
+          setClickThrough(true);
         },
       },
     },
@@ -278,6 +311,40 @@ function run(argv) {
   webView.setValueForKey($.NSNumber.numberWithBool(false), $('drawsBackground'));
   panel.contentView.addSubview(webView);
   webView.loadRequest($.NSURLRequest.requestWithURL(reqUrl));
+
+  // Native AppKit drag bar revealed only when unlocked so WKWebView does not steal window drags.
+  dragBar = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, state.height, state.width, DRAG_BAR_H));
+  dragBar.setBoxType(NS_BOX_CUSTOM);
+  dragBar.setTitlePosition(NS_NO_TITLE);
+  dragBar.setContentViewMargins($.NSMakeSize(0, 0));
+  dragBar.setBorderWidth(0);
+  dragBar.setCornerRadius(10);
+  dragBar.setFillColor($.NSColor.colorWithRedGreenBlueAlpha(0.05, 0.45, 0.54, 0.94));
+  dragBar.setAutoresizingMask(NS_VIEW_WIDTH_SIZABLE | NS_VIEW_MIN_Y_MARGIN);
+  dragBar.setHidden(true);
+
+  const dragLabel = $.NSTextField.alloc.initWithFrame(
+    $.NSMakeRect(12, 4, state.width - 126, 20)
+  );
+  dragLabel.setStringValue($('🔓 按住此處拖曳移動浮窗位置'));
+  dragLabel.setEditable(false);
+  dragLabel.setBezeled(false);
+  dragLabel.setDrawsBackground(false);
+  dragLabel.setSelectable(false);
+  dragLabel.setTextColor($.NSColor.whiteColor);
+  dragLabel.setAutoresizingMask(NS_VIEW_WIDTH_SIZABLE);
+  dragBar.contentView.addSubview(dragLabel);
+
+  const lockBtn = $.NSButton.alloc.initWithFrame(
+    $.NSMakeRect(state.width - 104, 3, 94, 22)
+  );
+  lockBtn.setTitle($('🔒 鎖定穿透'));
+  lockBtn.setBezelStyle(NS_BEZEL_ROUNDED);
+  lockBtn.setTarget(delegate);
+  lockBtn.setAction('onLockClick:');
+  lockBtn.setAutoresizingMask(NS_VIEW_MIN_X_MARGIN);
+  dragBar.contentView.addSubview(lockBtn);
+  panel.contentView.addSubview(dragBar);
 
   // Helper to construct NSMenuItem bound to delegate.
   function makeItem(title, cmd) {
