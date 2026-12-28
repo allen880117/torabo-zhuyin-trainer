@@ -277,7 +277,7 @@ export class ToraboOverlayHud {
 
     this.layout = resolveLayoutFromState(this.state);
     this.layoutSig = sig;
-    this.kbView = new SplitKeyboardView(this.boardEl, this.layout);
+    this.kbView = new SplitKeyboardView(this.boardEl, this.layout, { compact: true });
 
     if (this.layout.layerCount !== this.state.layerCount) {
       this.emitPatch({
@@ -307,9 +307,10 @@ export class ToraboOverlayHud {
     const modeCfg = getDisplayModeConfig(this.state.displayMode);
     this.modeBtnEl.textContent = modeCfg.label;
     this.stageEl.classList.toggle('is-locked', this.state.locked);
+    this.stageEl.classList.toggle('is-layer-zero', this.state.activeLayer === 0);
   }
 
-  // Render keycap legends, L1 corner sub-legends, and active layer trigger highlights.
+  // Render keycap legends, inline L0/L1 slash legends, and active layer trigger highlights.
   renderBoard() {
     if (!this.kbView || !this.layout) return;
     const modeCfg = getDisplayModeConfig(this.state.displayMode);
@@ -324,6 +325,7 @@ export class ToraboOverlayHud {
       layerRowPref: this.state.layerRowPref,
       secondaryLayer: hasSecondary ? modeCfg.secondaryLayer : null,
       showSecondaryZhuyin: modeCfg.showSecondaryZhuyin,
+      secondaryStyle: 'slash',
       highlightLayerTriggers: true,
     });
   }

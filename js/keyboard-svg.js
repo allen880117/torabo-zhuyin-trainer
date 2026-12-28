@@ -40,13 +40,13 @@ function rotatePoint(px, py, deg, rx, ry) {
 }
 
 // Compute the 4 transformed corners and center of a keycap in SVG space.
-function computeKeyMetrics(key, originX, originY) {
-  const capW = Math.max(20, (key.w || 100) * SCALE - GAP);
-  const capH = Math.max(18, (key.h || 100) * SCALE - GAP);
-  const x = PAD_X + (key.x - originX) * SCALE + GAP / 2;
-  const y = PAD_Y + (key.y - originY) * SCALE + GAP / 2;
-  const rx = PAD_X + ((key.rx || 0) - originX) * SCALE;
-  const ry = PAD_Y + ((key.ry || 0) - originY) * SCALE;
+function computeKeyMetrics(key, originX, originY, { padX = PAD_X, padY = PAD_Y, gap = GAP } = {}) {
+  const capW = Math.max(20, (key.w || 100) * SCALE - gap);
+  const capH = Math.max(18, (key.h || 100) * SCALE - gap);
+  const x = padX + (key.x - originX) * SCALE + gap / 2;
+  const y = padY + (key.y - originY) * SCALE + gap / 2;
+  const rx = padX + ((key.rx || 0) - originX) * SCALE;
+  const ry = padY + ((key.ry || 0) - originY) * SCALE;
 
   const corners = [
     rotatePoint(x, y, key.rot, rx, ry),
@@ -62,9 +62,10 @@ function computeKeyMetrics(key, originX, originY) {
  * Interactive universal SVG keyboard view (supports arbitrary unibody & split layouts).
  */
 export class SplitKeyboardView {
-  constructor(container, parsedLayout) {
+  constructor(container, parsedLayout, { compact = false } = {}) {
     this.container = container;
     this.layout = parsedLayout;
+    this.compact = Boolean(compact);
     this.keyGroups = new Map();
     this.keyMetrics = new Map();
     this.overlayGroup = null;
@@ -88,7 +89,21 @@ export class SplitKeyboardView {
     const keys = this.layout.keys || [];
     if (keys.length === 0) return;
 
-    // Normalize coordinates to start cleanly at (0, 0).
+    // Normalize coordinates to start cleanly at (0, 0) and tighten split corridor when compact.
+    const padX = this.compact ? 8 : PAD_X;
+    const padY = this.compact ? 8 : PAD_Y;
+    const gap = this.compact ? 2.2 : GAP;
+    const platePad = this.compact ? 6 : 14;
+
+    let rightShiftX = 0;
+    if (this.compact && this.layout.isSplit) {
+      const leftMax = Math.max(...keys.filter((k) => k.half === 'L').map((k) => k.x + (k.w || 100)));
+      const rightMin = Math.min(...keys.filter((k) => k.half === 'R').map((k) => k.x));
+      if (Number.isFinite(leftMax) && Number.isFinite(rightMin) && rightMin - leftMax > 95) {
+        rightShiftX = (rightMin - leftMax) - 95;
+      }
+    }
+
     const originX = Math.min(...keys.map((k) => k.x));
     const originY = Math.min(...keys.map((k) => k.y));
 
@@ -101,7 +116,10 @@ export class SplitKeyboardView {
     const rightBounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
 
     for (const key of keys) {
-      const m = computeKeyMetrics(key, originX, originY);
+      const shiftedKey = rightShiftX > 0 && key.half === 'R'
+        ? { ...key, x: key.x - rightShiftX, rx: key.rx ? key.rx - rightShiftX : 0 }
+        : key;
+      const m = computeKeyMetrics(shiftedKey, originX, originY, { padX, padY, gap });
       this.keyMetrics.set(key.physIdx, m);
       const b = key.half === 'L' ? leftBounds : rightBounds;
       for (const pt of m.corners) {
@@ -116,9 +134,9 @@ export class SplitKeyboardView {
       }
     }
 
-    const width = Math.ceil(maxSvgX + PAD_X);
-    const height = Math.ceil(maxSvgY + PAD_Y + 8);
-    this.splitMidSvgX = PAD_X + (this.layout.splitMidX - originX) * SCALE;
+    const width = Math.ceil(maxSvgX + padX);
+    const height = Math.ceil(maxSvgY + padY + (this.compact ? 4 : 8));
+    this.splitMidSvgX = padX + (this.layout.splitMidX - originX - rightShiftX / 2) * SCALE;
 
     const svg = svgEl('svg', {
       viewBox: `0 0 ${width} ${height}`,
@@ -144,68 +162,72 @@ export class SplitKeyboardView {
 
     // Draw either two split chassis halves or one sleek unibody bezel.
     const platesGroup = svgEl('g', { class: 'kb-plates' });
-    const platePad = 14;
+    const plateRx = this.compact ? 12 : 18;
     if (this.layout.isSplit && leftBounds.minX < Infinity && rightBounds.minX < Infinity) {
       platesGroup.appendChild(svgEl('rect', {
         x: Math.round(leftBounds.minX - platePad),
         y: Math.round(leftBounds.minY - platePad),
         width: Math.round(leftBounds.maxX - leftBounds.minX + platePad * 2),
-        height: Math.round(leftBounds.maxY - leftBounds.minY + platePad * 2 + 4),
-        rx: 18,
+        height: Math.round(leftBounds.maxY - leftBounds.minY + platePad * 2 + 3),
+        rx: plateRx,
         class: 'kb-plate',
       }));
       platesGroup.appendChild(svgEl('rect', {
         x: Math.round(rightBounds.minX - platePad),
         y: Math.round(rightBounds.minY - platePad),
         width: Math.round(rightBounds.maxX - rightBounds.minX + platePad * 2),
-        height: Math.round(rightBounds.maxY - rightBounds.minY + platePad * 2 + 4),
-        rx: 18,
+        height: Math.round(rightBounds.maxY - rightBounds.minY + platePad * 2 + 3),
+        rx: plateRx,
         class: 'kb-plate',
       }));
 
-      // Center split badge sits strictly in the open corridor between halves.
+      // Center split badge and half labels are omitted in compact overlay mode to maximize cap size.
       const corridorCenterX = Math.round((leftBounds.maxX + rightBounds.minX) / 2);
       const corridorY = Math.round((minSvgY + maxSvgY) * 0.36);
       this.splitMidSvgX = corridorCenterX;
-      if (rightBounds.minX - leftBounds.maxX >= 56) {
-        const tbGroup = svgEl('g', { class: 'kb-trackball-hint' });
-        tbGroup.appendChild(svgEl('circle', { cx: corridorCenterX, cy: corridorY, r: 20, class: 'tb-outer' }));
-        tbGroup.appendChild(svgEl('circle', { cx: corridorCenterX, cy: corridorY, r: 12, class: 'tb-inner' }));
-        tbGroup.appendChild(svgEl('text', {
-          x: corridorCenterX,
-          y: corridorY + 34,
-          'text-anchor': 'middle',
-          class: 'tb-label',
-        }, 'SPLIT'));
-        platesGroup.appendChild(tbGroup);
-      }
+      if (!this.compact) {
+        if (rightBounds.minX - leftBounds.maxX >= 56) {
+          const tbGroup = svgEl('g', { class: 'kb-trackball-hint' });
+          tbGroup.appendChild(svgEl('circle', { cx: corridorCenterX, cy: corridorY, r: 20, class: 'tb-outer' }));
+          tbGroup.appendChild(svgEl('circle', { cx: corridorCenterX, cy: corridorY, r: 12, class: 'tb-inner' }));
+          tbGroup.appendChild(svgEl('text', {
+            x: corridorCenterX,
+            y: corridorY + 34,
+            'text-anchor': 'middle',
+            class: 'tb-label',
+          }, 'SPLIT'));
+          platesGroup.appendChild(tbGroup);
+        }
 
-      platesGroup.appendChild(svgEl('text', {
-        x: Math.round(leftBounds.minX),
-        y: Math.round(leftBounds.minY - 3),
-        class: 'kb-half-label',
-      }, 'LEFT · 左手'));
-      platesGroup.appendChild(svgEl('text', {
-        x: Math.round(rightBounds.maxX),
-        y: Math.round(rightBounds.minY - 3),
-        'text-anchor': 'end',
-        class: 'kb-half-label',
-      }, '右手 · RIGHT'));
+        platesGroup.appendChild(svgEl('text', {
+          x: Math.round(leftBounds.minX),
+          y: Math.round(leftBounds.minY - 3),
+          class: 'kb-half-label',
+        }, 'LEFT · 左手'));
+        platesGroup.appendChild(svgEl('text', {
+          x: Math.round(rightBounds.maxX),
+          y: Math.round(rightBounds.minY - 3),
+          'text-anchor': 'end',
+          class: 'kb-half-label',
+        }, '右手 · RIGHT'));
+      }
     } else {
       // Unibody chassis frame (HHKB / MacBook / ANSI 60%).
       platesGroup.appendChild(svgEl('rect', {
         x: Math.round(minSvgX - platePad),
         y: Math.round(minSvgY - platePad),
         width: Math.round(maxSvgX - minSvgX + platePad * 2),
-        height: Math.round(maxSvgY - minSvgY + platePad * 2 + 4),
-        rx: 18,
+        height: Math.round(maxSvgY - minSvgY + platePad * 2 + 3),
+        rx: plateRx,
         class: 'kb-plate',
       }));
-      platesGroup.appendChild(svgEl('text', {
-        x: Math.round(minSvgX),
-        y: Math.round(minSvgY - 3),
-        class: 'kb-half-label',
-      }, `${(this.layout.name || 'KEYBOARD').toUpperCase()}`));
+      if (!this.compact) {
+        platesGroup.appendChild(svgEl('text', {
+          x: Math.round(minSvgX),
+          y: Math.round(minSvgY - 3),
+          class: 'kb-half-label',
+        }, `${(this.layout.name || 'KEYBOARD').toUpperCase()}`));
+      }
     }
     svg.appendChild(platesGroup);
 
@@ -332,6 +354,7 @@ export class SplitKeyboardView {
     telemetryBySymbol = {},
     secondaryLayer = null,
     showSecondaryZhuyin = true,
+    secondaryStyle = 'corner',
     highlightLayerTriggers = false,
   }) {
     const displayLayer = activeLayerPreview !== null
@@ -362,6 +385,7 @@ export class SplitKeyboardView {
       g.classList.remove(
         'is-hold', 'is-target', 'is-alt', 'is-next', 'is-next-hold',
         'is-layer-active', 'is-dim-row', 'is-trans-key', 'is-long-label',
+        'is-slash-pair', 'is-no-sub',
         'heat-1', 'heat-2', 'heat-3'
       );
 
@@ -435,8 +459,9 @@ export class SplitKeyboardView {
         mainText.textContent = activeEnLabel;
       }
 
-      // Render top-right secondary layer badge on L0 cheatsheet view (e.g. L1 digits/symbols).
-      if (cornerText && secondaryLayer !== null && displayLayer === 0 && b0 && b0.type !== 'none') {
+      // Render secondary layer legend on L0 cheatsheet (inline "ㄕ/ㄓ" slash or top-right corner).
+      let usedSlashPair = false;
+      if (secondaryLayer !== null && displayLayer === 0 && b0 && b0.type !== 'none') {
         const bSec = key.layers[secondaryLayer];
         const hasDistinctSec = bSec && bSec.type !== 'trans' && bSec.type !== 'none';
         if (hasDistinctSec) {
@@ -447,13 +472,29 @@ export class SplitKeyboardView {
           if (!skipDuplicateDigit) {
             const secZy = showSecondaryZhuyin && bSec.code ? CODE_TO_ZHUYIN[bSec.code] : null;
             const shortLabel = bSec.label === 'CAPS' ? 'CAP' : bSec.label;
-            cornerText.textContent = secZy ? `${shortLabel}${formatZhuyinDisplay(secZy)}` : shortLabel;
+            const slashSec = secZy ? formatZhuyinDisplay(secZy) : shortLabel;
+            const baseMain = mainText.textContent;
+
+            if (secondaryStyle === 'slash' && baseMain.length <= 2 && slashSec.length === 1) {
+              mainText.textContent = '';
+              mainText.appendChild(svgEl('tspan', { class: 'legend-l0' }, baseMain));
+              mainText.appendChild(svgEl('tspan', { class: 'legend-sep' }, '/'));
+              mainText.appendChild(svgEl('tspan', { class: 'legend-l1' }, slashSec));
+              g.classList.add('is-slash-pair');
+              usedSlashPair = true;
+            } else if (cornerText) {
+              cornerText.textContent = secZy ? `${shortLabel}${formatZhuyinDisplay(secZy)}` : shortLabel;
+            }
           }
         }
       }
 
+      if (!subText.textContent) {
+        g.classList.add('is-no-sub');
+      }
+
       // Scale down long keycap labels (e.g. SPACE, BKSP, PgUp, Vol+, Scr↑) to fit 1u caps cleanly.
-      if (mainText.textContent.length >= 4) {
+      if (!usedSlashPair && mainText.textContent.length >= 4) {
         g.classList.add('is-long-label');
       }
 

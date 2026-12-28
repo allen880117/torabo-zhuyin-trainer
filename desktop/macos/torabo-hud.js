@@ -48,10 +48,11 @@ const DISPLAY_MODES = [
 ];
 
 const SIZES = [
-  { w: 580, h: 255, label: '小 (580px)' },
-  { w: 720, h: 310, label: '中 (720px)' },
-  { w: 860, h: 365, label: '大 (860px)' },
-  { w: 1000, h: 420, label: '特大 (1000px)' },
+  { w: 320, h: 124, label: '極小 (320px)' },
+  { w: 390, h: 150, label: '精巧 · 預設 (390px)' },
+  { w: 480, h: 184, label: '小 (480px)' },
+  { w: 600, h: 228, label: '中 (600px)' },
+  { w: 720, h: 272, label: '大 (720px)' },
 ];
 
 function run(argv) {
@@ -67,8 +68,8 @@ function run(argv) {
     theme: 'dark',
     presetId: 'torabo-m',
     dock: 'bottom-center',
-    width: 720,
-    height: 310,
+    width: 390,
+    height: 150,
     lastTitleSeq: 0,
   };
 
@@ -343,9 +344,9 @@ function run(argv) {
   dragBar.setHidden(true);
 
   const dragLabel = $.NSTextField.alloc.initWithFrame(
-    $.NSMakeRect(12, 4, state.width - 126, 20)
+    $.NSMakeRect(10, 4, state.width - 96, 20)
   );
-  dragLabel.setStringValue($('🔓 按住此處拖曳移動浮窗位置'));
+  dragLabel.setStringValue($('🔓 按住拖曳移動'));
   dragLabel.setEditable(false);
   dragLabel.setBezeled(false);
   dragLabel.setDrawsBackground(false);
@@ -355,9 +356,9 @@ function run(argv) {
   dragBar.contentView.addSubview(dragLabel);
 
   const lockBtn = $.NSButton.alloc.initWithFrame(
-    $.NSMakeRect(state.width - 104, 3, 94, 22)
+    $.NSMakeRect(state.width - 80, 3, 72, 22)
   );
-  lockBtn.setTitle($('🔒 鎖定穿透'));
+  lockBtn.setTitle($('🔒 鎖定'));
   lockBtn.setBezelStyle(NS_BEZEL_ROUNDED);
   lockBtn.setTarget(delegate);
   lockBtn.setAction('onLockClick:');

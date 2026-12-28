@@ -48,7 +48,7 @@ internal sealed class HudForm : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.FromArgb(15, 21, 28);
         Opacity = _opacityPref;
-        Size = new Size(760, 320);
+        Size = new Size(400, 155);
 
         ConfigureWebView();
         ConfigureDragBar();
@@ -85,7 +85,7 @@ internal sealed class HudForm : Form
 
         var label = new Label
         {
-            Text = "🔓 拖曳移動浮窗位置 · 按 Alt+Shift+P 或右鍵系統匣還原滑鼠穿透",
+            Text = "🔓 拖曳移動 · Alt+Shift+P 鎖定",
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             Dock = DockStyle.Fill,
@@ -366,9 +366,10 @@ internal sealed class HudForm : Form
 
         menu.Items.Add(BuildSubmenu("視窗大小", new (string, Action)[]
         {
-            ("小 (600px)", () => ResizeAndReposition(600, 260)),
-            ("中 (760px)", () => ResizeAndReposition(760, 320)),
-            ("大 (920px)", () => ResizeAndReposition(920, 385)),
+            ("極小 (340px)", () => ResizeAndReposition(340, 132)),
+            ("精巧 · 預設 (400px)", () => ResizeAndReposition(400, 155)),
+            ("小 (500px)", () => ResizeAndReposition(500, 192)),
+            ("中 (640px)", () => ResizeAndReposition(640, 245)),
         }));
 
         menu.Items.Add(BuildSubmenu("停靠位置", new (string, Action)[]

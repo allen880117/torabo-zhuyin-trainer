@@ -20,7 +20,7 @@ export const DEFAULT_STATE = {
   displayMode: 'zhuyin-l1',
   layerRowPref: 'home',
   opacity: 0.62,
-  scale: 0.72,
+  scale: 0.50,
   locked: false,
   theme: 'auto',
   dock: 'bottom-center',
@@ -38,7 +38,7 @@ export function normalizeState(raw = {}) {
   merged.layerCount = Math.max(1, Math.min(12, Number(merged.layerCount) || 5));
   merged.activeLayer = Math.max(0, Math.min(merged.layerCount - 1, Number(merged.activeLayer) || 0));
   merged.opacity = Math.max(0.15, Math.min(0.96, Number(merged.opacity) || DEFAULT_STATE.opacity));
-  merged.scale = Math.max(0.45, Math.min(1.15, Number(merged.scale) || DEFAULT_STATE.scale));
+  merged.scale = Math.max(0.35, Math.min(1.15, Number(merged.scale) || DEFAULT_STATE.scale));
   if (!DISPLAY_MODES.some((m) => m.id === merged.displayMode)) {
     merged.displayMode = DEFAULT_STATE.displayMode;
   }

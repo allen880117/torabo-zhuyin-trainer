@@ -204,7 +204,7 @@
   transition: opacity 150ms ease, width 150ms ease;
 }
 
-/* Native OS window host mode: fill frameless window cleanly with zero viewport offset */
+/* Native OS window host mode: maximize keyboard density inside half-size frameless window */
 .hud-stage.is-native-host {
   position: relative;
   left: auto;
@@ -215,13 +215,16 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 6px;
+  padding: 2px;
+  gap: 3px;
   justify-content: center;
 }
 
 .hud-stage.is-native-host .hud-board {
   width: 100%;
   max-width: 100%;
+  padding: 4px 5px;
+  border-radius: 12px;
   box-sizing: border-box;
 }
 
@@ -230,10 +233,17 @@
   display: none;
 }
 
-.hud-stage.is-native-host.is-locked .hud-pill {
+/* Hide top pill on L0 when locked so the compact window is 100% keyboard; show on L1-L4 or live press */
+.hud-stage.is-native-host.is-locked.is-layer-zero .hud-pill {
+  display: none;
+}
+
+.hud-stage.is-native-host.is-locked:not(.is-layer-zero) .hud-pill {
   display: inline-flex;
   pointer-events: none;
-  opacity: 0.72;
+  opacity: 0.8;
+  padding: 2px 5px;
+  font-size: 10px;
 }
 
 .hud-stage.is-native-host.is-locked .pill-lock {
@@ -318,13 +328,38 @@
 .key-legend-main {
   fill: var(--text-primary);
   font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.kb-key.is-slash-pair .key-legend-main {
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.kb-key.is-slash-pair .legend-l0 {
+  fill: var(--text-primary);
+}
+
+.kb-key.is-slash-pair .legend-sep {
+  fill: var(--text-muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.kb-key.is-slash-pair .legend-l1 {
+  fill: var(--corner-accent);
+  font-weight: 700;
+}
+
+.kb-key.is-no-sub:not(.is-half-height) .key-legend-main {
+  transform: translateY(-4px);
 }
 
 .kb-key.is-long-label .key-legend-main {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
 }
 
@@ -405,6 +440,9 @@
 .kb-key.is-live-pressed .key-legend-main,
 .kb-key.is-live-pressed .key-legend-sub,
 .kb-key.is-live-pressed .key-legend-corner,
+.kb-key.is-live-pressed .legend-l0,
+.kb-key.is-live-pressed .legend-sep,
+.kb-key.is-live-pressed .legend-l1,
 .kb-key.is-live-pressed .key-homing {
   fill: #ffffff;
 }
