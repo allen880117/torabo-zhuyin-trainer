@@ -103,13 +103,24 @@ function run(argv) {
   let dragBar = null;
   const reqUrl = $.NSURL.URLWithString($(hudUrl));
 
-  function evalBridge(jsExpr) {
-    if (!webView) return;
-    try {
-      webView.evaluateJavaScriptCompletionHandler($(jsExpr), null);
-    } catch (_err) {
-      // Ignore evaluation attempts before initial page load completes.
-    }
+  // Extract local loopback origin (http://127.0.0.1:<port>) when served by local_server.py.
+  const localOriginMatch = /^(http:\/\/127\.0\.0\.1:\d+)/.exec(hudUrl);
+  const localOrigin = localOriginMatch ? localOriginMatch[1] : null;
+
+  // Build fallback URL with query params when running without a local loopback server.
+  function buildFallbackUrl() {
+    const base = hudUrl.split('?')[0];
+    const q = [
+      'native=1',
+      `layer=${encodeURIComponent(String(state.activeLayer))}`,
+      `mode=${encodeURIComponent(state.displayMode)}`,
+      `row=${encodeURIComponent(state.layerRowPref)}`,
+      `opacity=${encodeURIComponent(String(state.opacity))}`,
+      `theme=${encodeURIComponent(state.theme)}`,
+      `preset=${encodeURIComponent(state.presetId)}`,
+      `locked=${state.locked ? '1' : '0'}`,
+    ].join('&');
+    return `${base}?${q}`;
   }
 
   function refreshStatusTitle() {
@@ -122,9 +133,10 @@ function run(argv) {
     statusItem.button.setTitle($(`⌨ L${state.activeLayer}${lockMark}`));
   }
 
+  // Push HUD state via localhost loopback SSE (avoids JXA ObjC completion-handler blocks).
   function pushHudState(patch) {
     Object.assign(state, patch);
-    const payload = JSON.stringify({
+    const statePatch = {
       activeLayer: state.activeLayer,
       displayMode: state.displayMode,
       layerRowPref: state.layerRowPref,
@@ -132,8 +144,15 @@ function run(argv) {
       theme: state.theme,
       presetId: state.presetId,
       locked: state.locked,
-    });
-    evalBridge(`window.toraboBridge && window.toraboBridge.setState(${payload});`);
+    };
+    if (localOrigin) {
+      const encoded = encodeURIComponent(JSON.stringify({ type: 'state', patch: statePatch }));
+      const pushUrl = $.NSURL.URLWithString($(`${localOrigin}/api/push?payload=${encoded}`));
+      $.NSData.dataWithContentsOfURL(pushUrl);
+    } else if (webView) {
+      const nextUrl = $.NSURL.URLWithString($(buildFallbackUrl()));
+      webView.loadRequest($.NSURLRequest.requestWithURL(nextUrl));
+    }
     refreshStatusTitle();
   }
 

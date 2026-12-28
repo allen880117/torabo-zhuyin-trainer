@@ -11,6 +11,7 @@ import pathlib
 import queue
 import sys
 import threading
+import urllib.parse
 from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -62,19 +63,47 @@ class HudHttpHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=directory, **kwargs)
 
     def do_GET(self) -> None:
-        """Handle SSE subscription stream or fall back to static files."""
-        if self.path.split("?", 1)[0] == "/api/events":
+        """Handle SSE stream, health, GET /api/push, or static files."""
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/api/events":
             self._stream_events()
             return
-        if self.path.split("?", 1)[0] == "/api/health":
-            body = b'{"ok":true}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+        if parsed.path == "/api/health":
+            self._send_bytes(200, "application/json", b'{"ok":true}')
+            return
+        if parsed.path == "/api/push":
+            self._handle_get_push(parsed.query)
             return
         super().do_GET()
+
+    def _send_bytes(
+        self, status: int, content_type: str, body: bytes
+    ) -> None:
+        """Send a compact HTTP response with explicit Content-Length."""
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle_get_push(self, query: str) -> None:
+        """Publish a URL-encoded JSON event over localhost GET /api/push."""
+        params = urllib.parse.parse_qs(query)
+        raw_list = params.get("payload")
+        if not raw_list or len(raw_list[0]) > 16384:
+            self.send_error(400, "Missing or oversized payload")
+            return
+        try:
+            payload = json.loads(raw_list[0])
+        except json.JSONDecodeError:
+            self.send_error(400, "Invalid JSON")
+            return
+        if not isinstance(payload, dict):
+            self.send_error(400, "JSON object required")
+            return
+        self._hub.publish(payload)
+        self._send_bytes(200, "application/json", b'{"ok":true}')
 
     def handle_post(self) -> None:
         """Accept local JSON commands (hotkeys / key events) on /api/event."""

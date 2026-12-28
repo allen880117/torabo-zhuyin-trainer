@@ -67,9 +67,14 @@ def verify_hud_bridge_contract() -> None:
             f"Missing bridge method {method}() in desktop/hud-app.js"
         )
 
-    # Confirm macOS JXA and Windows WebView2 call window.toraboBridge cleanly.
+    # Confirm macOS JXA and Windows WebView2 wire into the shared HUD cleanly.
     jxa_js = (ROOT / "desktop/macos/torabo-hud.js").read_text(encoding="utf-8")
-    assert "window.toraboBridge" in jxa_js, "JXA launcher missing bridge call"
+    assert "/api/push?payload=" in jxa_js, (
+        "JXA launcher must push state via loopback /api/push (no ObjC blocks)"
+    )
+    assert "evaluateJavaScriptCompletionHandler" not in jxa_js, (
+        "JXA passing null to ObjC completionHandler blocks crashes WebKit"
+    )
     assert "setIgnoresMouseEvents(true)" in jxa_js, (
         "JXA NSPanel must default to click-through"
     )
