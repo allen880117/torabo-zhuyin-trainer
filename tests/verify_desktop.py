@@ -73,6 +73,9 @@ def verify_hud_bridge_contract() -> None:
     assert "setIgnoresMouseEvents(true)" in jxa_js, (
         "JXA NSPanel must default to click-through"
     )
+    assert "protocols:" not in jxa_js, (
+        "JXA ObjC.registerSubclass cannot attach formal protocols (-2700)"
+    )
 
     win_cs = (ROOT / "desktop/windows/ToraboHud/HudForm.cs").read_text(
         encoding="utf-8"

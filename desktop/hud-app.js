@@ -55,8 +55,19 @@ function saveLocalState(state) {
   }
 }
 
+let titleBridgeSeq = 0;
+
+// Publish compact JSON via document.title so protocol-free hosts (such as macOS JXA) can read it.
+function publishTitleBridge(payload) {
+  titleBridgeSeq += 1;
+  document.title = `TORABO:${JSON.stringify({ seq: titleBridgeSeq, ...payload })}`;
+}
+
 // Forward state updates to native WebView message channels when available.
-function notifyNativeHost(state) {
+function notifyNativeHost(state, nativeHost) {
+  if (nativeHost) {
+    publishTitleBridge({ type: 'state', activeLayer: state.activeLayer });
+  }
   try {
     window.chrome?.webview?.postMessage(JSON.stringify({ type: 'state', state }));
   } catch {
@@ -98,7 +109,7 @@ async function initStandaloneHud() {
     onStatePatch: (delta) => {
       currentState = normalizeState({ ...currentState, ...delta, visible: true });
       saveLocalState(currentState);
-      notifyNativeHost(currentState);
+      notifyNativeHost(currentState, nativeHost);
     },
   });
   hud.applyState(currentState);
@@ -112,7 +123,7 @@ async function initStandaloneHud() {
       currentState = normalizeState({ ...currentState, ...delta, visible: true });
       hud.applyState(currentState);
       saveLocalState(currentState);
-      notifyNativeHost(currentState);
+      notifyNativeHost(currentState, nativeHost);
       return { ...currentState };
     },
     setLayer(layerIdx) {
@@ -138,7 +149,7 @@ async function initStandaloneHud() {
   };
 
   window.toraboBridge = bridge;
-  notifyNativeHost(currentState);
+  notifyNativeHost(currentState, nativeHost);
 
   // Subscribe to local loopback SSE events when launched via desktop/local_server.py.
   if (useEvents && typeof EventSource !== 'undefined') {
@@ -157,6 +168,7 @@ async function initStandaloneHud() {
         } else if (msg.type === 'state' && msg.patch) {
           bridge.setState(msg.patch);
         } else if (msg.type === 'hostAction') {
+          publishTitleBridge({ type: 'hostAction', action: msg.action });
           window.webkit?.messageHandlers?.torabo?.postMessage(msg);
           window.chrome?.webview?.postMessage(JSON.stringify(msg));
         }

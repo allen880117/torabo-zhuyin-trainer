@@ -6,11 +6,23 @@
  * so no Xcode install or third-party runtime is needed.
  */
 
-ObjC.import('AppKit');
-ObjC.import('Foundation');
+ObjC.import('Cocoa');
 ObjC.import('WebKit');
 
 const DEFAULT_URL = 'https://allen880117.github.io/torabo-zhuyin-trainer/hud.html?native=1';
+
+// Explicit AppKit ABI constants avoid BridgeSupport enum gaps across macOS versions.
+const NS_ACTIVATION_POLICY_ACCESSORY = 1;
+const NS_STYLE_BORDERLESS = 0;
+const NS_STYLE_NONACTIVATING_PANEL = 1 << 7;
+const NS_BACKING_STORE_BUFFERED = 2;
+const NS_STATUS_WINDOW_LEVEL = 25;
+const NS_COLLECTION_CAN_JOIN_ALL_SPACES = 1 << 0;
+const NS_COLLECTION_STATIONARY = 1 << 4;
+const NS_COLLECTION_FULLSCREEN_AUX = 1 << 8;
+const NS_VIEW_WIDTH_SIZABLE = 2;
+const NS_VIEW_HEIGHT_SIZABLE = 16;
+const NS_VARIABLE_STATUS_ITEM_LENGTH = -1.0;
 
 const PRESETS = [
   { id: 'torabo-m', label: 'torabo-tsuki LP (M · 52)' },
@@ -51,26 +63,27 @@ function run(argv) {
     dock: 'bottom-center',
     width: 720,
     height: 310,
+    lastTitleSeq: 0,
   };
 
   // Run as a lightweight Menu Bar accessory app (no Dock icon clutter).
   const app = $.NSApplication.sharedApplication;
-  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  app.setActivationPolicy(NS_ACTIVATION_POLICY_ACCESSORY);
 
   // Create a borderless, non-activating floating NSPanel across all Spaces & full-screen apps.
-  const styleMask = $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskNonactivatingPanel;
+  const styleMask = NS_STYLE_BORDERLESS | NS_STYLE_NONACTIVATING_PANEL;
   const initRect = $.NSMakeRect(200, 80, state.width, state.height);
   const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(
     initRect,
     styleMask,
-    $.NSBackingStoreBuffered,
+    NS_BACKING_STORE_BUFFERED,
     false
   );
-  panel.setLevel($.NSStatusWindowLevel);
+  panel.setLevel(NS_STATUS_WINDOW_LEVEL);
   panel.setCollectionBehavior(
-    $.NSWindowCollectionBehaviorCanJoinAllSpaces |
-    $.NSWindowCollectionBehaviorFullScreenAuxiliary |
-    $.NSWindowCollectionBehaviorStationary
+    NS_COLLECTION_CAN_JOIN_ALL_SPACES |
+    NS_COLLECTION_FULLSCREEN_AUX |
+    NS_COLLECTION_STATIONARY
   );
   panel.setOpaque(false);
   panel.setHasShadow(false);
@@ -81,10 +94,25 @@ function run(argv) {
 
   let statusItem = null;
   let webView = null;
+  const reqUrl = $.NSURL.URLWithString($(hudUrl));
 
   function evalBridge(jsExpr) {
     if (!webView) return;
-    webView.evaluateJavaScriptCompletionHandler($(jsExpr), null);
+    try {
+      webView.evaluateJavaScriptCompletionHandler($(jsExpr), null);
+    } catch (_err) {
+      // Ignore evaluation attempts before initial page load completes.
+    }
+  }
+
+  function refreshStatusTitle() {
+    if (!statusItem || !statusItem.button) return;
+    if (!state.visible) {
+      statusItem.button.setTitle($('⌨ 隱'));
+      return;
+    }
+    const lockMark = state.locked ? '' : ' 🔓';
+    statusItem.button.setTitle($(`⌨ L${state.activeLayer}${lockMark}`));
   }
 
   function pushHudState(patch) {
@@ -100,16 +128,6 @@ function run(argv) {
     });
     evalBridge(`window.toraboBridge && window.toraboBridge.setState(${payload});`);
     refreshStatusTitle();
-  }
-
-  function refreshStatusTitle() {
-    if (!statusItem || !statusItem.button) return;
-    if (!state.visible) {
-      statusItem.button.setTitle($('⌨ 隱'));
-      return;
-    }
-    const lockMark = state.locked ? '' : ' 🔓';
-    statusItem.button.setTitle($(`⌨ L${state.activeLayer}${lockMark}`));
   }
 
   // Find the screen currently containing the mouse pointer (falls back to mainScreen).
@@ -171,37 +189,36 @@ function run(argv) {
     pushHudState({ locked: state.locked });
   }
 
-  // Handle state and hostAction messages posted from hud.html (including Hammerspoon SSE).
-  ObjC.registerSubclass({
-    name: 'ToraboScriptHandler',
-    protocols: ['WKScriptMessageHandler'],
-    methods: {
-      'userContentController:didReceiveScriptMessage:': {
-        types: ['void', ['id', 'id']],
-        implementation: function (_controller, message) {
-          try {
-            const body = ObjC.deepUnwrap(message.body);
-            if (!body || typeof body !== 'object') return;
-            if (body.type === 'state' && body.state) {
-              state.activeLayer = Number(body.state.activeLayer) || 0;
-              refreshStatusTitle();
-            } else if (body.type === 'hostAction') {
-              if (body.action === 'toggleVisible') setVisible(!state.visible);
-              else if (body.action === 'toggleLock') setClickThrough(!state.locked);
-              else if (body.action === 'followScreen') positionPanel(state.dock);
-              else if (body.action === 'quit') app.terminate(null);
-            }
-          } catch (_err) {
-            // Keep panel running cleanly on malformed payloads.
-          }
-        },
-      },
-    },
-  });
+  // Poll document.title bridge without needing ObjC WKScriptMessageHandler protocols in JXA.
+  function pollTitleBridge() {
+    if (!webView) return;
+    try {
+      const rawTitle = ObjC.unwrap(webView.title);
+      if (!rawTitle || !rawTitle.startsWith('TORABO:')) return;
+      const msg = JSON.parse(rawTitle.slice(7));
+      if (!msg || typeof msg.seq !== 'number' || msg.seq <= state.lastTitleSeq) return;
+      state.lastTitleSeq = msg.seq;
 
-  // Handle macOS Menu Bar item actions cleanly via Objective-C target-action.
+      if (msg.type === 'state' && typeof msg.activeLayer === 'number') {
+        if (state.activeLayer !== msg.activeLayer) {
+          state.activeLayer = msg.activeLayer;
+          refreshStatusTitle();
+        }
+      } else if (msg.type === 'hostAction') {
+        if (msg.action === 'toggleVisible') setVisible(!state.visible);
+        else if (msg.action === 'toggleLock') setClickThrough(!state.locked);
+        else if (msg.action === 'followScreen') positionPanel(state.dock);
+        else if (msg.action === 'quit') app.terminate(null);
+      }
+    } catch (_err) {
+      // Ignore transient titles while loading.
+    }
+  }
+
+  // Plain NSObject subclass (no protocols) handling Menu Bar clicks and periodic bridge ticks.
   ObjC.registerSubclass({
-    name: 'ToraboMenuDelegate',
+    name: 'ToraboHudDelegate',
+    superclass: 'NSObject',
     methods: {
       'onAction:': {
         types: ['void', ['id']],
@@ -234,46 +251,49 @@ function run(argv) {
           } else if (kind === 'dock') {
             positionPanel(val);
           } else if (kind === 'reload') {
-            webView.reload;
+            webView.loadRequest($.NSURLRequest.requestWithURL(reqUrl));
           } else if (kind === 'quit') {
             app.terminate(null);
           }
         },
       },
+      'onTick:': {
+        types: ['void', ['id']],
+        implementation: function () {
+          pollTitleBridge();
+        },
+      },
     },
   });
 
-  const scriptHandler = $.ToraboScriptHandler.alloc.init;
-  const menuDelegate = $.ToraboMenuDelegate.alloc.init;
+  const delegate = $.ToraboHudDelegate.alloc.init;
 
-  // Build transparent WKWebView wired to the script message channel.
+  // Build transparent WKWebView inside the borderless NSPanel.
   const config = $.WKWebViewConfiguration.alloc.init;
-  config.userContentController.addScriptMessageHandlerName(scriptHandler, $('torabo'));
   webView = $.WKWebView.alloc.initWithFrameConfiguration(
     $.NSMakeRect(0, 0, state.width, state.height),
     config
   );
-  webView.setAutoresizingMask($.NSViewWidthSizable | $.NSViewHeightSizable);
+  webView.setAutoresizingMask(NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE);
   webView.setValueForKey($.NSNumber.numberWithBool(false), $('drawsBackground'));
   panel.contentView.addSubview(webView);
-
-  const reqUrl = $.NSURL.URLWithString($(hudUrl));
   webView.loadRequest($.NSURLRequest.requestWithURL(reqUrl));
 
-  // Helper to construct NSMenuItem bound to menuDelegate.
+  // Helper to construct NSMenuItem bound to delegate.
   function makeItem(title, cmd) {
     const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(
       $(title),
       'onAction:',
       $('')
     );
-    item.setTarget(menuDelegate);
+    item.setTarget(delegate);
     item.setRepresentedObject($(cmd));
     return item;
   }
 
   function makeSubmenu(title, entries) {
-    const parent = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent($(title), '', $(''));
+    const parent = $.NSMenuItem.alloc.init;
+    parent.setTitle($(title));
     const sub = $.NSMenu.alloc.init;
     for (const [label, cmd] of entries) {
       sub.addItem(makeItem(label, cmd));
@@ -283,7 +303,7 @@ function run(argv) {
   }
 
   // Construct macOS Menu Bar controls.
-  statusItem = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength);
+  statusItem = $.NSStatusBar.systemStatusBar.statusItemWithLength(NS_VARIABLE_STATUS_ITEM_LENGTH);
   const menu = $.NSMenu.alloc.init;
   menu.addItem(makeItem('顯示 / 隱藏浮窗', 'toggleVisible:1'));
   menu.addItem(makeItem('鎖定 / 解鎖滑鼠穿透（解鎖可點選與拖曳）', 'toggleLock:1'));
@@ -335,9 +355,20 @@ function run(argv) {
   menu.addItem(makeItem('結束 Torabo HUD', 'quit:1'));
   statusItem.setMenu(menu);
 
+  // Schedule lightweight 150ms bridge poll on common run-loop modes (works while menus open).
+  const timer = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
+    0.15,
+    delegate,
+    'onTick:',
+    null,
+    true
+  );
+  const commonModes = $.NSRunLoopCommonModes || $('kCFRunLoopCommonModes');
+  $.NSRunLoop.mainRunLoop.addTimerForMode(timer, commonModes);
+
   positionPanel('bottom-center');
   refreshStatusTitle();
   panel.orderFrontRegardless();
 
-  app.run;
+  app.run();
 }
