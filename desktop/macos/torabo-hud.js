@@ -176,7 +176,7 @@ function run(argv) {
   function setVisible(show) {
     state.visible = Boolean(show);
     if (state.visible) {
-      panel.orderFrontRegardless();
+      panel.orderFrontRegardless;
     } else {
       panel.orderOut(null);
     }
@@ -368,7 +368,7 @@ function run(argv) {
 
   positionPanel('bottom-center');
   refreshStatusTitle();
-  panel.orderFrontRegardless();
+  panel.orderFrontRegardless;
 
-  app.run();
+  app.run;
 }

@@ -76,6 +76,12 @@ def verify_hud_bridge_contract() -> None:
     assert "protocols:" not in jxa_js, (
         "JXA ObjC.registerSubclass cannot attach formal protocols (-2700)"
     )
+    assert "orderFrontRegardless()" not in jxa_js, (
+        "JXA 0-arg ObjC methods must be invoked without parentheses"
+    )
+    assert "app.run()" not in jxa_js, (
+        "JXA 0-arg ObjC methods must be invoked without parentheses"
+    )
 
     win_cs = (ROOT / "desktop/windows/ToraboHud/HudForm.cs").read_text(
         encoding="utf-8"
